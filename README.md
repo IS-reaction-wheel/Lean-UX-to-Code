@@ -1,8 +1,13 @@
 # Lean-UX-to-Code
 Lean UX キャンバスから、デザインモック作成、フロントエンド＋バックエンドの仕様駆動開発実装の一連の流れを試行するためのリポジトリです。
 
-## 目標
+## 目標と実行結果
 1. VS Code 内での Lean UX キャンバスの作成。
+    - markdown で、Lean UX キャンバスを検討、テキスト情報として作成する。
+    - 生成 AI を使って `.drawio` ファイルを作成する。（[プロンプト](prompts_SDD/draw_lean_ux_canvas.md)）
+    - VS Code の Draw.io Integration 拡張機能を使って、図の内容を確認する。
+    - VS Code の `Draw.io: Convert To...` コマンドで、`.drawio.svg` ファイルに変換する（markdown ファイルへの埋め込みのため）。
+    - 変換後、作成した `markdown` ファイルに図を埋め込みする。
 2. UI の情報設計。
 3. VS Code 内でのデザインモックの作成。
 4. バックエンド部分の notebook 構築。（notebook が仕様を兼ねる）
