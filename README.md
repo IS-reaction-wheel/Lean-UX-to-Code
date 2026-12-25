@@ -13,7 +13,7 @@ Lean UX キャンバスから、デザインモック作成、フロントエン
     - 変換後、作成した `markdown` ファイルに図を埋め込みする。
 2. UI の要件定義と情報設計。
     - 生成 AI の支援の上、[要件定義](ux/scope-requirements.md) を実施する。（[プロンプト](prompts_SDD/draft_scope_requirements.md)）
-    - 生成 AI の支援の上、[情報設計＋ワイヤーフレーム](ux/information-architecture.md) を実施する。（[プロンプト](prompts_SDD/create_information_architecture.md)）
+    - 生成 AI の支援の上、[情報設計＋ワイヤーフレーム設計](ux/information-architecture.md) を実施する。（[プロンプト](prompts_SDD/create_information_architecture.md)）
         > 情報設計書のみだとイメージしにくいので、ワイヤーフレームとセットで検討する。ワイヤーフレーム作成後、`.drawio.svg` に変換し、情報設計書のリンク先も整合させておく。
 3. VS Code 内でのデザインモックの作成。
     - 生成 AI に、単一 HTML で動作するデザインモックを実装させる。（[プロンプト](prompts_SDD/create_design_mock.md)）
@@ -29,13 +29,13 @@ Lean UX キャンバスから、デザインモック作成、フロントエン
 ## フォルダ・ファイル構成
 |フォルダ・ファイル|説明|備考|
 |:---|:---|:---|
-|data/|太陽光発電データ（csv）|githubには未アップロード|
-|docs/|永続的ドキュメント（設計書・仕様書）|-|
+|data/|太陽光発電データ（csv）|GitHubには未アップロード|
+|docs/|永続的ドキュメント（仕様書）|-|
 |notebook/|各実装要素の確認、兼、仕様駆動開発の仕様書|-|
-|prompts_SDD/|仕様駆動開発のドキュメント作成指示プロンプト|-|
+|prompts_SDD/|UX/UI 検討・仕様駆動開発のドキュメント作成指示プロンプト|-|
 |src/|主要な実装コード（Clean Architecture）|-|
 |tests/|単体テスト・統合テストコード|-|
-|ux/|Lean UX, 要件定義, 情報設計, モック|-|
+|ux/|Lean UX, 要件定義, 情報設計, デザインモック|-|
 |README.md|本リポジトリの概要|-|
 
 ## 環境
