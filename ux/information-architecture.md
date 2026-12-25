@@ -1,6 +1,6 @@
 # 情報設計（Information Architecture）ドラフト
 
-> UX 5段階モデルの「3. 構造」。仮ワイヤーフレーム [wireframe.drawio](./wireframe.drawio)（4. 骨格）と対で読む。エリア記号（A〜E）は両者で共通。
+> UX 5段階モデルの「3. 構造」。仮ワイヤーフレーム（4. 骨格。[01 メイン](./wireframe-01-ready.drawio.svg)・[02 状態](./wireframe-02-states.drawio.svg)・[03 深掘り](./wireframe-03-drilldown.drawio.svg)・[04 代替案](./wireframe-04-alt.drawio.svg)）と対で読む。エリア記号（A〜E）は両者で共通。
 > 入力：[scope-requirements.md](./scope-requirements.md)、[lean-ux-canvas.md](./lean-ux-canvas.md)、README。配色・フォント等の表層には踏み込まない。
 > 判断が分かれる論点は、推奨案を**仮採用**して最後まで描いている（確定ではない）。
 
