@@ -10,6 +10,8 @@ Lean UX キャンバスから、デザインモック作成、フロントエン
     - 変換後、作成した `markdown` ファイルに図を埋め込みする。
 2. UI の要件定義と情報設計。
     - 生成 AI の支援の上、[要件定義](ux/scope-requirements.md) を実施する。（[プロンプト](prompts_SDD/draft_scope_requirements.md)）
+    - 生成 AI の支援の上、[情報設計＋ワイヤーフレーム](ux/information-architecture.md) を実施する。（[プロンプト](prompts_SDD/create_information_architecture.md)）
+        > 情報設計書のみだとイメージしにくいので、ワイヤーフレームとセットで検討する。ワイヤーフレーム作成後、`.drawio.svg` に変換し、情報設計書のリンク先も整合させておく。
 3. VS Code 内でのデザインモックの作成。
 4. バックエンド部分の notebook 構築。（notebook が仕様を兼ねる）
 5. 仕様駆動開発によるフロントエンド + バックエンドの実装。
