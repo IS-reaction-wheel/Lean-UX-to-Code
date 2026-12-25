@@ -2,7 +2,7 @@
 Lean UX キャンバスから、デザインモック作成、フロントエンド＋バックエンドの仕様駆動開発実装の一連の流れを試行するためのリポジトリです。
 
 ![design-mock](ux/design-mock.png)
-[デザインモック HTML（ローカルで開く）](ux/design-mock.html)
+<!-- [![デザインモック（クリックで操作可能なモックを開く）](ux/design-mock.png)](https://ユーザー名.github.io/Lean-UX-to-Code/ux/design-mock.html) -->
 
 ## 目標と実行結果
 1. VS Code 内での Lean UX キャンバスの作成。
@@ -20,7 +20,7 @@ Lean UX キャンバスから、デザインモック作成、フロントエン
     -  `CDN` を利用する。
         > `CDN（Content Delivery Network）`：インターネット上の配信サーバーに置かれたライブラリ（JavaScript や CSS など）を、URL 指定だけで直接ブラウザに読み込ませる仕組み。
     - **表層デザイン（ビジュアル）の方針** については、指示[プロンプト](prompts_SDD/create_design_mock.md)内で要求を記述する必要がある。
-    > [作成されたデザインモックへのリンク](ux/design-mock.html)
+    <!-- > [作成されたデザインモックへのリンク](https://ユーザー名.github.io/Lean-UX-to-Code/ux/design-mock.html) -->
 4. バックエンド部分の notebook 構築。（notebook が仕様を兼ねる）
 5. 仕様駆動開発によるフロントエンド + バックエンドの実装。
 
