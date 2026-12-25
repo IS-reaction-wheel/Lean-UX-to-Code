@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>太陽光発電 経年比較 — デザインモック（表層）</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
+<style>
+  body { font-family: "Segoe UI", "Yu Gothic UI", "Meiryo", sans-serif; background:#f8fafc; color:#1e293b; min-width:1100px; }
+  .num { font-variant-numeric: tabular-nums; }
+  .hatch { background-image: repeating-linear-gradient(45deg, #e2e8f0 0 4px, #f8fafc 4px 8px); }
+  .hm td { height: 30px; }
+  .hm td.cell { cursor: pointer; text-align:center; font-size:12px; border:1px solid #fff; }
+  .hm td.cell:hover { outline:2px solid #94a3b8; outline-offset:-2px; }
+  .hm td.sel { outline:2px solid #0f172a; outline-offset:-2px; font-weight:700; }
+  .tab-btn { padding:8px 16px; font-size:14px; border-bottom:2px solid transparent; color:#64748b; }
+  .tab-btn:hover { color:#0f172a; }
+  .tab-btn.active { color:#1d4ed8; border-color:#1d4ed8; font-weight:600; }
+  .tab-btn:disabled { opacity:.4; cursor:not-allowed; }
+  .mock-btn { padding:2px 10px; border-radius:4px; font-size:12px; border:1px solid #475569; color:#e2e8f0; }
+  .mock-btn:hover { background:#334155; }
+  .mock-btn.active { background:#fbbf24; color:#1e293b; border-color:#fbbf24; font-weight:700; }
+  .spinner { width:18px; height:18px; border:3px solid #cbd5e1; border-top-color:#1d4ed8; border-radius:50%; animation:spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .seg button { padding:2px 10px; font-size:12px; border:1px solid #cbd5e1; background:#fff; }
+  .seg button.on { background:#1e293b; color:#fff; border-color:#1e293b; }
+  /* Ready 時のコンパクト1行バー（ワイヤーフレーム01準拠）：サマリ ｜ D&D・フォルダ選択 ｜ 使い方 */
+  #areaA.compact { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; padding:8px 16px; }
+  #areaA.compact > * { margin-top:0 !important; }
+  #areaA.compact > div:first-child { display:none; }
+  #areaA.compact #summaryRow { order:1; font-size:13px; gap:4px 12px; }
+  #areaA.compact #dropZone { order:2; flex:1 1 260px; }
+  #areaA.compact #dropInner { display:flex; gap:10px; justify-content:center; align-items:center; padding:5px 10px; font-size:13px; }
+  #areaA.compact #dropInner p + p { margin-top:0; }
+  #areaA.compact .compact-hide { display:none; }
+  .compact-show { display:none; }
+  #areaA.compact .compact-show { display:inline; }
+  #areaA.compact #guide { order:3; position:relative; white-space:nowrap; }
+  #areaA.compact #guide ol { position:absolute; right:0; top:100%; z-index:20; width:520px; background:#fff; border:1px solid #e2e8f0; border-radius:6px; padding:8px 12px 8px 30px; box-shadow:0 4px 12px rgba(0,0,0,.12); }
+  #areaA.compact #exclBox { order:4; flex-basis:100%; }
+  .hm td.yr { cursor:pointer; } .hm td.yr:hover { color:#1d4ed8; text-decoration:underline; }
+</style>
+</head>
+<body>
+
+<!-- ===== モック検証用ツールバー（アプリ本体ではない） ===== -->
+<div id="mockbar" class="sticky top-0 z-50 bg-slate-800 text-slate-200 text-xs">
+  <div class="max-w-[1280px] mx-auto px-6 py-1.5 flex items-center gap-3 flex-wrap">
+    <span class="bg-amber-400 text-slate-900 font-bold px-2 py-0.5 rounded">MOCK</span>
+    <span class="text-slate-400">UIステート切替:</span>
+    <div id="stateButtons" class="flex gap-1.5"></div>
+    <label class="flex items-center gap-1 ml-2 text-slate-300" title="Loading / Error 時に、直前の結果を維持して表示するか">
+      <input type="checkbox" id="keepPrior" checked> 直前の結果あり（Loading/Error）
+    </label>
+    <span class="ml-auto text-slate-400">※表示は全て合成ダミーデータ（実データ非使用）。仕込み異常：2025年8月の落ち込み、2024年7月の日次欠損</span>
+  </div>
+</div>
+
+<!-- ===== アプリ本体 ===== -->
+<header class="bg-white border-b border-slate-200">
+  <div class="max-w-[1280px] mx-auto px-6 py-3 flex items-baseline gap-3">
+    <h1 class="text-lg font-semibold">太陽光発電 経年比較</h1>
+    <p class="text-sm text-slate-500">過去の同じ月と比べて、発電量が落ちていないかを確認する</p>
+  </div>
+</header>
+
+<main class="max-w-[1280px] mx-auto px-6 py-4 space-y-4">
+
+  <!-- A: データ読み込み -->
+  <section id="areaA" class="bg-white border border-slate-200 rounded-lg p-4 relative">
+    <div class="flex items-center justify-between mb-2">
+      <h2 class="text-sm font-semibold text-slate-700">データ読み込み</h2>
+      <div id="loadingBadge" class="hidden items-center gap-2 text-sm text-slate-600"><div class="spinner"></div>読み込み・集計中…</div>
+    </div>
+
+    <div id="errorBox" class="hidden mb-3 border border-red-300 bg-red-50 rounded p-3 text-sm">
+      <div class="flex justify-between items-start">
+        <div>
+          <p class="font-semibold text-red-700">読み込める CSV が1つもありませんでした</p>
+          <p class="text-red-700/90 mt-0.5">全ファイルでエラーが発生しました。<span id="errKeep" class="font-medium">直前の表示は維持しています。</span></p>
+        </div>
+        <button id="errClose" class="text-red-700 hover:bg-red-100 rounded px-2 text-lg leading-none" aria-label="閉じる">×</button>
+      </div>
+      <table class="w-full mt-2 text-xs bg-white border border-red-200">
+        <thead class="bg-red-100 text-red-800"><tr><th class="text-left p-1.5 w-48">ファイル</th><th class="text-left p-1.5">原因</th><th class="text-left p-1.5">対処</th></tr></thead>
+        <tbody id="errRows"></tbody>
+      </table>
+    </div>
+
+    <div id="dropZone" class="border-2 border-dashed border-slate-300 rounded-lg bg-slate-50 hover:bg-blue-50 hover:border-blue-400 transition cursor-pointer text-center">
+      <div id="dropInner" class="py-8">
+        <p class="text-slate-700 font-medium"><span class="compact-hide">dataOutput_YYYY.csv を、全年分まとめてここにドラッグ＆ドロップ</span><span class="compact-show">ここに CSV を D&amp;D</span></p>
+        <p class="text-xs text-slate-500 mt-1">または <button id="btnFolder" class="text-blue-700 underline font-medium">フォルダを選択</button><span class="compact-hide">（モックのためクリックで読み込みを疑似実行します）</span></p>
+      </div>
+    </div>
+
+    <div id="summaryRow" class="hidden mt-3 text-sm text-slate-600 flex flex-wrap gap-x-6 gap-y-1">
+      <span>対象期間：<b class="num text-slate-800" id="sumPeriod"></b></span>
+      <span>読み込みファイル：<b class="num text-slate-800" id="sumFiles"></b></span>
+    </div>
+
+    <div id="exclBox" class="hidden mt-3 border border-amber-300 bg-amber-50 rounded p-3 text-sm">
+      <p class="font-semibold text-amber-800">除外したファイル（読み込めなかったため、結果に含まれていません）</p>
+      <table class="w-full mt-2 text-xs bg-white border border-amber-200">
+        <thead class="bg-amber-100 text-amber-900"><tr><th class="text-left p-1.5 w-48">ファイル</th><th class="text-left p-1.5">原因</th><th class="text-left p-1.5">対処</th></tr></thead>
+        <tbody id="exclRows"></tbody>
+      </table>
+    </div>
+
+    <details id="guide" class="mt-3 text-sm">
+      <summary class="cursor-pointer text-slate-600 hover:text-slate-900">使い方<span class="compact-hide">（CSV の入手と読み込み）</span></summary>
+      <ol class="list-decimal ml-6 mt-2 text-slate-600 space-y-0.5 text-[13px]">
+        <li>スマホアプリから、年ごとの発電データを CSV 出力する（列：データ日時・発電量(kwh)・消費量・売電量・買電量。1時間間隔）。</li>
+        <li>出力した <code class="bg-slate-100 px-1 rounded">dataOutput_YYYY.csv</code> を全年分、同じフォルダにまとめる。</li>
+        <li>上の枠へドラッグ＆ドロップするか、「フォルダを選択」で指定する。データは保存されないため、利用のたびに全年分を渡してください。</li>
+      </ol>
+    </details>
+  </section>
+
+  <!-- 一部除外の常時警告 -->
+  <div id="warnBanner" class="hidden bg-amber-100 border border-amber-400 text-amber-900 rounded-lg px-4 py-2.5 text-sm font-semibold flex items-center gap-2">
+    <span aria-hidden="true">⚠</span><span id="warnText"></span>
+  </div>
+
+  <!-- 結果エリア -->
+  <div id="results" class="space-y-4">
+
+    <!-- Empty プレースホルダ -->
+    <div id="emptyPH" class="hidden bg-white border border-dashed border-slate-300 rounded-lg py-14 text-center text-slate-400 text-sm">
+      月次比較・全期間推移は、CSV を読み込むと表示されます。
+    </div>
+    <!-- Loading スケルトン -->
+    <div id="skeleton" class="hidden space-y-4 animate-pulse">
+      <div class="bg-white border border-slate-200 rounded-lg h-[420px] p-4"><div class="h-4 w-48 bg-slate-200 rounded mb-4"></div><div class="grid grid-cols-[45fr_55fr] gap-4 h-[340px]"><div class="bg-slate-100 rounded"></div><div class="bg-slate-100 rounded"></div></div></div>
+      <div class="bg-white border border-slate-200 rounded-lg h-[300px] p-4"><div class="h-4 w-64 bg-slate-200 rounded mb-4"></div><div class="bg-slate-100 rounded h-[230px]"></div></div>
+    </div>
+
+    <div id="content" class="space-y-4">
+      <!-- B: 月次比較 -->
+      <section class="bg-white border border-slate-200 rounded-lg p-4">
+        <div class="flex items-baseline justify-between">
+          <h2 class="text-base font-semibold text-slate-800">月次比較 <span class="text-xs font-normal text-slate-500 ml-1">過去の同じ月と比べて、落ちていないか（単位：kWh／月合計）</span></h2>
+          <span class="text-xs text-slate-400">クリックした年月を詳細パネルで深掘りできます</span>
+        </div>
+        <div class="grid grid-cols-[45fr_55fr] gap-5 mt-3">
+          <div>
+            <p class="text-xs font-semibold text-slate-600 mb-1">(a) 同月の基準レンジと各年の位置</p>
+            <div id="chartA" style="height:300px"></div>
+          </div>
+          <div>
+            <p class="text-xs font-semibold text-slate-600 mb-1">(b) 年×月の値（セル＝kWh、色＝同月の基準中央値との差）</p>
+            <div id="heatmap"></div>
+            <div class="flex items-center gap-2 mt-2 text-[11px] text-slate-500">
+              <span>基準より低い</span>
+              <span class="inline-block w-40 h-2.5 rounded" style="background:linear-gradient(90deg,rgb(213,94,0),#fff,rgb(0,114,178))"></span>
+              <span>高い</span>
+              <span class="ml-1">（−25%以下 ⇔ +25%以上で飽和）</span>
+              <span class="ml-auto flex items-center gap-1"><span class="inline-block w-4 h-3 hatch border border-slate-300"></span>年比較から除外</span>
+            </div>
+          </div>
+        </div>
+        <p id="noBaseNote" class="hidden mt-3 text-xs text-sky-800 bg-sky-50 border border-sky-200 rounded px-3 py-2">同じ月の完全月が1年分以下のため、基準レンジ・基準中央値は描画していません（値のみ表示）。</p>
+        <p class="mt-3 text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded px-3 py-2">天候の影響で年ごとの発電量は変動します。1年の増減ではなく、複数年にわたる継続的な低下傾向に注目してください。</p>
+        <details id="exclMonths" class="mt-2 text-xs text-slate-600">
+          <summary class="cursor-pointer hover:text-slate-900">年比較から除外した月（<span id="exclMonthCount"></span>件）</summary>
+          <table class="mt-1.5 w-full max-w-xl border border-slate-200">
+            <thead class="bg-slate-100"><tr><th class="text-left p-1.5">月</th><th class="text-right p-1.5">集計値 (kWh)</th><th class="text-left p-1.5">理由</th></tr></thead>
+            <tbody id="exclMonthRows"></tbody>
+          </table>
+        </details>
+      </section>
+
+      <!-- 詳細パネル C/D/E -->
+      <section class="bg-white border border-slate-200 rounded-lg">
+        <div class="flex border-b border-slate-200 px-2" role="tablist">
+          <button class="tab-btn" data-tab="C" role="tab">全期間の推移</button>
+          <button class="tab-btn" data-tab="D" role="tab"><span id="dTabLabel">日次の詳細</span><span class="ml-1 text-[10px] bg-slate-100 text-slate-500 rounded px-1">Should</span></button>
+          <button class="tab-btn" data-tab="E" role="tab">年別数値<span class="ml-1 text-[10px] bg-slate-100 text-slate-500 rounded px-1">Should</span></button>
+        </div>
+
+        <!-- C -->
+        <div id="panelC" class="p-4">
+          <p class="text-xs font-semibold text-slate-600">全期間の連続時系列 — 月次発電量（左軸・細線、kWh/月）と 直近12か月合計（右軸・太線、kWh/年）</p>
+          <div id="chartC" style="height:330px" class="mt-1"></div>
+          <p id="noteC" class="text-xs text-slate-500 mt-1"></p>
+        </div>
+
+        <!-- D -->
+        <div id="panelD" class="p-4 hidden">
+          <div id="dEmpty" class="text-sm text-slate-400 py-16 text-center">月次比較（または全期間推移）で年月を選ぶと、その月の日次推移を表示します。</div>
+          <div id="dBody" class="hidden">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-semibold text-slate-800"><span id="dTitle"></span></h3>
+              <div class="flex gap-1.5"><button id="btnPrev" class="text-xs border border-slate-300 rounded px-2.5 py-1 hover:bg-slate-100">&lt; 前月</button><button id="btnNext" class="text-xs border border-slate-300 rounded px-2.5 py-1 hover:bg-slate-100">翌月 &gt;</button><button id="btnClearSel" class="text-xs border border-slate-300 rounded px-2.5 py-1 hover:bg-slate-100">選択解除（全期間に戻る）</button></div>
+            </div>
+            <div class="grid grid-cols-2 gap-5 mt-2">
+              <div>
+                <p class="text-xs font-semibold text-slate-600">日別発電量（kWh/日。濃い棒＝上位<span class="num" id="topN1"></span>日）</p>
+                <div id="chartD1" style="height:270px"></div>
+                <p id="dMissing" class="text-xs text-amber-700 mt-1"></p>
+              </div>
+              <div>
+                <p class="text-xs font-semibold text-slate-600" id="d2Title"></p>
+                <div id="chartD2" style="height:270px"></div>
+                <div id="d2Msg" class="hidden h-[270px] flex items-center justify-center text-sm text-slate-500 bg-slate-50 border border-dashed border-slate-300 rounded px-6 text-center"></div>
+              </div>
+            </div>
+            <p class="mt-2 text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded px-3 py-2">補助指標は天候ノイズを緩和しますが、劣化と完全には区別できません。</p>
+          </div>
+        </div>
+
+        <!-- E -->
+        <div id="panelE" class="p-4 hidden">
+          <div class="flex items-center justify-between">
+            <p class="text-xs font-semibold text-slate-600">年別・月別の数値（単位は表示切替に従う）</p>
+            <div class="seg flex" id="eSeg"><button data-m="kwh" class="on rounded-l">発電量 kWh</button><button data-m="yoy" class="rounded-r -ml-px">前年同月比 %</button></div>
+          </div>
+          <div id="eTable" class="mt-2 overflow-x-auto"></div>
+          <p class="text-xs text-slate-500 mt-2">年間合計・前年比は、12か月すべてが完全な年のみ算出します（それ以外は「—」）。月別の前年比は、両年とも完全月の場合のみ表示します。</p>
+        </div>
+      </section>
+    </div>
+  </div>
+</main>
+<footer class="max-w-[1280px] mx-auto px-6 pb-8 text-xs text-slate-400">デザインモック（UX 5段階モデル：5. 表層）。バックエンド未接続。</footer>
+
+<script>
+/* =====================================================================
+ * MOCK_DATA ：バックエンド引き継ぎ仕様（情報設計書 §6）に沿った構造の原型
+ *   monthly … 月次集計（年・月・発電量合計・完全月フラグ）
+ *   daily   … 日次集計（'YYYY-MM' → 日別 kWh 配列。欠損日・不完全日は null）
+ *   files   … ファイル別の検証結果
+ *   scenarios … 境界ケース用（一部除外／全件失敗）※内容は架空
+ *   基準レンジ・差・12か月合計・補助指標は、下の build() が（バックエンド相当として）導出する
+ * ===================================================================== */
+const MOCK_DATA = {"meta":{"periodLabel":"2018/10/04 〜 2026/12/25","start":[2018,10,4],"end":[2026,12,25],"fileCount":9},"monthly":[{"year":2018,"month":10,"kwh":327.9,"complete":false},{"year":2018,"month":11,"kwh":363.3,"complete":true},{"year":2018,"month":12,"kwh":290.9,"complete":true},{"year":2019,"month":1,"kwh":341.8,"complete":true},{"year":2019,"month":2,"kwh":428.0,"complete":true},{"year":2019,"month":3,"kwh":515.7,"complete":true},{"year":2019,"month":4,"kwh":580.8,"complete":true},{"year":2019,"month":5,"kwh":587.4,"complete":true},{"year":2019,"month":6,"kwh":538.1,"complete":true},{"year":2019,"month":7,"kwh":626.0,"complete":true},{"year":2019,"month":8,"kwh":553.8,"complete":true},{"year":2019,"month":9,"kwh":454.1,"complete":true},{"year":2019,"month":10,"kwh":387.3,"complete":true},{"year":2019,"month":11,"kwh":294.4,"complete":true},{"year":2019,"month":12,"kwh":272.5,"complete":true},{"year":2020,"month":1,"kwh":345.1,"complete":true},{"year":2020,"month":2,"kwh":390.9,"complete":true},{"year":2020,"month":3,"kwh":505.1,"complete":true},{"year":2020,"month":4,"kwh":622.4,"complete":true},{"year":2020,"month":5,"kwh":642.5,"complete":true},{"year":2020,"month":6,"kwh":508.7,"complete":true},{"year":2020,"month":7,"kwh":560.4,"complete":true},{"year":2020,"month":8,"kwh":597.6,"complete":true},{"year":2020,"month":9,"kwh":458.5,"complete":true},{"year":2020,"month":10,"kwh":345.1,"complete":true},{"year":2020,"month":11,"kwh":289.4,"complete":true},{"year":2020,"month":12,"kwh":299.0,"complete":true},{"year":2021,"month":1,"kwh":343.0,"complete":true},{"year":2021,"month":2,"kwh":428.2,"complete":true},{"year":2021,"month":3,"kwh":454.4,"complete":true},{"year":2021,"month":4,"kwh":554.2,"complete":true},{"year":2021,"month":5,"kwh":636.0,"complete":true},{"year":2021,"month":6,"kwh":504.8,"complete":true},{"year":2021,"month":7,"kwh":517.0,"complete":true},{"year":2021,"month":8,"kwh":528.3,"complete":true},{"year":2021,"month":9,"kwh":453.4,"complete":true},{"year":2021,"month":10,"kwh":341.7,"complete":true},{"year":2021,"month":11,"kwh":317.7,"complete":true},{"year":2021,"month":12,"kwh":295.1,"complete":true},{"year":2022,"month":1,"kwh":337.3,"complete":true},{"year":2022,"month":2,"kwh":413.6,"complete":true},{"year":2022,"month":3,"kwh":514.8,"complete":true},{"year":2022,"month":4,"kwh":623.1,"complete":true},{"year":2022,"month":5,"kwh":567.9,"complete":true},{"year":2022,"month":6,"kwh":543.4,"complete":true},{"year":2022,"month":7,"kwh":476.2,"complete":true},{"year":2022,"month":8,"kwh":573.5,"complete":true},{"year":2022,"month":9,"kwh":430.0,"complete":true},{"year":2022,"month":10,"kwh":345.8,"complete":true},{"year":2022,"month":11,"kwh":346.7,"complete":true},{"year":2022,"month":12,"kwh":272.4,"complete":true},{"year":2023,"month":1,"kwh":366.4,"complete":true},{"year":2023,"month":2,"kwh":400.6,"complete":true},{"year":2023,"month":3,"kwh":533.4,"complete":true},{"year":2023,"month":4,"kwh":550.7,"complete":true},{"year":2023,"month":5,"kwh":579.8,"complete":true},{"year":2023,"month":6,"kwh":560.6,"complete":true},{"year":2023,"month":7,"kwh":460.3,"complete":true},{"year":2023,"month":8,"kwh":603.5,"complete":true},{"year":2023,"month":9,"kwh":505.5,"complete":true},{"year":2023,"month":10,"kwh":358.1,"complete":true},{"year":2023,"month":11,"kwh":286.6,"complete":true},{"year":2023,"month":12,"kwh":282.8,"complete":true},{"year":2024,"month":1,"kwh":338.0,"complete":true},{"year":2024,"month":2,"kwh":442.0,"complete":true},{"year":2024,"month":3,"kwh":511.1,"complete":true},{"year":2024,"month":4,"kwh":571.7,"complete":true},{"year":2024,"month":5,"kwh":595.1,"complete":true},{"year":2024,"month":6,"kwh":466.6,"complete":true},{"year":2024,"month":7,"kwh":464.1,"complete":true},{"year":2024,"month":8,"kwh":555.0,"complete":true},{"year":2024,"month":9,"kwh":466.4,"complete":true},{"year":2024,"month":10,"kwh":334.9,"complete":true},{"year":2024,"month":11,"kwh":300.6,"complete":true},{"year":2024,"month":12,"kwh":279.1,"complete":true},{"year":2025,"month":1,"kwh":392.7,"complete":true},{"year":2025,"month":2,"kwh":383.6,"complete":true},{"year":2025,"month":3,"kwh":522.0,"complete":true},{"year":2025,"month":4,"kwh":531.7,"complete":true},{"year":2025,"month":5,"kwh":583.4,"complete":true},{"year":2025,"month":6,"kwh":517.3,"complete":true},{"year":2025,"month":7,"kwh":571.8,"complete":true},{"year":2025,"month":8,"kwh":450.2,"complete":true},{"year":2025,"month":9,"kwh":465.7,"complete":true},{"year":2025,"month":10,"kwh":403.6,"complete":true},{"year":2025,"month":11,"kwh":310.5,"complete":true},{"year":2025,"month":12,"kwh":290.6,"complete":true},{"year":2026,"month":1,"kwh":308.6,"complete":true},{"year":2026,"month":2,"kwh":443.5,"complete":true},{"year":2026,"month":3,"kwh":480.0,"complete":true},{"year":2026,"month":4,"kwh":596.9,"complete":true},{"year":2026,"month":5,"kwh":581.5,"complete":true},{"year":2026,"month":6,"kwh":519.6,"complete":true},{"year":2026,"month":7,"kwh":544.4,"complete":true},{"year":2026,"month":8,"kwh":596.9,"complete":true},{"year":2026,"month":9,"kwh":471.0,"complete":true},{"year":2026,"month":10,"kwh":371.9,"complete":true},{"year":2026,"month":11,"kwh":308.4,"complete":true},{"year":2026,"month":12,"kwh":253.2,"complete":false}],"daily":{"2018-10":[null,null,null,null,10.3,15.1,10.4,11.3,12.9,12.6,16.5,12.3,24.7,15.4,9.7,9.0,19.6,13.1,4.7,12.3,11.3,10.1,5.0,1.9,23.1,15.3,8.1,5.6,21.8,10.3,5.5],"2018-11":[14.0,8.5,2.8,12.9,6.2,14.4,5.5,20.3,11.2,2.4,12.6,22.0,3.3,11.3,9.7,13.4,15.3,19.7,16.7,5.2,17.7,17.2,8.2,16.0,13.8,19.9,15.1,7.2,13.0,7.8],"2018-12":[7.1,10.2,1.4,9.8,9.8,5.2,10.6,7.8,15.8,14.9,10.5,13.8,11.0,13.3,11.8,4.8,17.7,3.4,10.3,8.0,8.4,7.2,16.6,14.0,8.8,1.9,10.5,6.2,1.9,8.9,9.3],"2019-01":[9.9,5.5,5.8,11.8,16.9,8.7,14.5,11.1,3.9,16.4,11.1,10.1,10.3,12.1,21.7,1.1,8.4,16.5,5.0,15.8,11.5,11.4,9.1,18.1,11.5,9.9,5.5,8.5,6.5,14.9,18.3],"2019-02":[17.4,26.7,12.6,4.7,15.0,12.9,11.0,9.8,17.7,20.1,8.9,26.4,21.5,3.1,20.8,19.3,8.0,12.7,23.0,22.3,16.3,6.5,3.7,29.6,10.3,11.1,19.1,17.5],"2019-03":[12.7,13.1,9.5,28.6,6.3,33.3,19.6,4.1,27.4,26.1,3.8,34.5,29.1,2.0,21.0,26.3,14.5,6.1,4.1,21.8,22.2,17.7,9.7,20.1,25.1,6.9,14.8,23.6,13.6,9.9,8.2],"2019-04":[24.1,19.5,11.9,18.0,16.6,9.6,26.8,24.9,38.7,28.3,19.9,2.0,21.1,11.1,28.2,10.9,15.8,20.3,22.5,19.6,11.2,23.5,25.2,7.5,29.3,9.5,23.4,13.9,30.3,17.2],"2019-05":[14.3,19.8,14.4,13.6,19.9,13.9,23.2,21.3,17.1,6.8,11.6,28.4,30.6,12.2,29.5,15.4,11.1,24.4,33.8,22.2,38.5,15.5,21.9,27.7,23.0,7.5,14.0,15.2,12.6,20.1,7.9],"2019-06":[16.5,26.0,19.4,13.1,19.4,21.6,16.6,11.7,14.4,25.2,1.9,13.0,16.8,10.1,16.4,11.0,31.3,31.4,26.0,15.4,9.5,25.5,18.1,17.7,10.1,2.1,19.9,19.5,27.8,30.7],"2019-07":[26.4,26.3,8.1,18.5,13.2,18.4,18.8,38.8,24.2,13.4,29.7,9.8,14.0,15.6,10.7,27.1,34.5,19.2,21.2,34.3,23.9,24.1,20.0,6.4,9.6,32.5,24.8,12.6,23.3,6.1,20.5],"2019-08":[18.1,16.3,16.1,33.0,14.8,21.8,16.6,17.3,22.6,3.7,20.8,29.3,12.2,21.6,24.7,23.0,2.4,19.2,21.5,9.9,25.3,35.5,9.9,16.2,25.9,2.2,19.1,19.3,16.7,11.8,7.0],"2019-09":[10.1,16.1,4.9,17.2,22.9,16.2,18.1,28.6,26.9,10.0,22.0,16.2,21.9,14.9,26.4,22.4,8.2,8.3,7.3,14.3,17.2,11.2,15.9,8.8,9.0,5.4,11.5,14.0,11.7,16.5],"2019-10":[5.1,12.4,11.8,15.2,6.3,10.0,2.3,5.4,14.6,12.4,8.4,19.5,14.4,20.9,20.4,7.2,7.3,10.7,9.5,14.7,16.6,24.5,1.3,16.5,15.1,25.6,8.9,5.1,21.1,14.4,9.7],"2019-11":[5.9,12.2,10.6,16.2,13.6,5.9,13.1,9.3,5.8,13.2,15.0,9.4,5.3,12.3,18.2,4.0,11.6,7.4,12.2,4.9,2.3,6.4,13.9,13.0,12.5,7.9,6.7,13.3,4.7,7.6],"2019-12":[9.7,9.9,10.4,10.1,4.5,16.6,9.3,4.9,6.4,12.6,12.3,8.8,3.3,13.3,9.7,12.2,18.5,0.8,11.3,15.4,9.5,9.9,7.9,1.8,4.3,5.3,5.4,8.3,7.7,8.7,3.7],"2020-01":[11.3,10.5,14.0,13.1,4.7,11.8,10.7,11.3,13.1,13.7,7.0,11.6,19.4,3.5,11.6,13.6,8.6,6.4,4.1,13.2,15.3,9.5,15.5,20.3,10.4,6.3,19.1,8.1,5.0,12.8,9.6],"2020-02":[12.4,2.7,16.9,18.2,8.3,19.5,12.4,17.2,15.6,13.5,2.2,14.3,16.2,19.4,14.1,23.9,26.0,12.9,8.9,23.6,18.2,9.6,15.4,6.3,8.1,19.4,4.0,10.3,1.4],"2020-03":[21.1,1.5,13.7,15.3,16.0,25.6,10.8,13.4,22.7,14.2,18.2,2.0,8.5,20.7,1.8,31.3,21.5,24.6,9.1,13.2,24.9,30.3,6.9,10.4,20.5,19.3,18.1,22.2,18.6,22.9,5.8],"2020-04":[19.9,30.3,7.7,6.4,10.6,24.1,26.1,36.4,8.0,9.2,38.0,23.4,29.5,17.0,22.7,24.2,31.5,19.1,26.0,39.3,31.1,16.5,14.5,18.2,13.3,23.8,19.3,12.0,18.4,5.9],"2020-05":[24.9,17.0,18.4,20.6,25.2,12.0,22.7,16.8,37.1,26.0,29.6,7.1,15.7,30.7,8.7,32.4,17.6,3.4,15.7,36.6,33.1,7.8,11.6,21.9,27.4,30.0,6.5,14.5,30.1,17.0,24.4],"2020-06":[23.1,14.5,18.4,19.0,22.1,25.1,20.3,19.6,20.5,12.7,17.7,28.7,20.0,21.5,10.3,15.3,5.4,18.7,21.0,13.5,12.7,26.4,14.3,10.6,23.6,5.0,13.5,8.0,11.5,15.7],"2020-07":[15.1,14.9,14.8,24.3,14.1,5.3,15.2,13.7,24.6,15.0,29.6,17.1,25.5,16.4,12.1,29.1,19.2,17.0,14.2,23.7,26.0,32.7,11.1,11.0,26.7,18.3,6.6,19.1,18.2,20.5,9.3],"2020-08":[27.4,21.3,29.0,11.7,13.8,19.2,2.4,6.7,12.3,24.2,20.3,37.6,39.5,12.0,12.1,10.8,11.0,39.0,41.0,10.8,17.4,15.9,17.2,16.8,2.4,15.0,42.2,15.4,28.8,18.6,5.8],"2020-09":[11.6,12.3,19.2,19.7,11.9,18.6,2.8,33.6,13.4,24.9,1.6,17.2,22.6,16.5,18.6,15.3,28.3,11.1,13.7,6.8,3.8,22.5,23.8,6.2,10.3,14.4,13.5,14.0,15.3,15.0],"2020-10":[17.9,3.9,15.9,8.0,3.4,11.1,9.9,4.0,1.2,18.4,1.3,14.1,15.8,7.6,10.1,11.1,17.3,15.4,12.0,10.4,17.8,13.2,10.8,11.5,20.3,12.8,10.5,9.3,7.5,4.1,18.5],"2020-11":[9.9,9.7,5.3,13.9,14.9,6.2,5.2,10.9,8.8,1.7,1.2,17.2,9.0,14.2,21.6,1.3,12.6,14.0,3.4,10.0,18.6,10.1,5.2,2.4,14.5,15.2,14.5,8.1,2.3,7.5],"2020-12":[12.8,6.3,7.2,8.0,11.0,12.7,8.5,19.9,11.3,11.1,12.6,21.8,6.9,13.2,11.7,1.6,6.5,14.6,5.7,10.3,8.4,14.7,9.2,5.2,10.9,2.2,7.0,9.9,4.7,7.0,6.1],"2021-01":[7.6,11.1,18.7,7.6,10.5,7.1,18.2,11.1,8.2,15.2,14.5,8.7,13.2,5.2,6.6,13.3,14.0,18.3,4.7,8.0,12.8,8.9,13.2,9.8,7.8,12.4,10.4,9.8,15.0,8.8,12.3],"2021-02":[10.1,27.6,19.6,17.5,12.1,17.2,17.9,10.4,24.2,13.7,15.8,25.1,14.7,12.7,13.2,5.0,8.5,27.7,30.9,16.9,9.4,5.5,8.2,5.2,9.1,18.7,4.5,26.8],"2021-03":[6.2,14.4,11.5,14.4,14.9,18.3,25.3,1.4,17.5,15.4,13.4,21.1,5.2,8.8,22.3,1.4,14.9,21.3,21.0,25.7,13.3,23.1,18.2,16.4,10.1,2.2,22.5,20.6,9.5,19.2,4.9],"2021-04":[18.9,32.2,20.7,23.2,26.2,24.4,9.1,21.2,18.7,6.0,12.3,26.0,6.9,20.3,22.6,20.0,25.5,7.0,8.5,23.3,14.5,20.0,24.4,14.8,26.0,16.9,12.8,23.4,24.6,3.8],"2021-05":[1.9,22.0,29.0,17.5,44.3,22.3,20.3,13.3,22.9,13.3,8.5,16.9,35.9,26.1,20.2,5.7,25.1,27.5,15.8,23.8,4.8,22.3,44.1,21.0,7.0,25.6,27.7,19.9,6.0,22.8,22.5],"2021-06":[24.9,12.0,10.7,17.1,19.5,16.6,21.6,15.7,2.6,27.7,16.3,22.1,28.6,9.6,4.8,14.3,30.8,15.8,17.9,11.7,21.7,20.7,12.2,26.6,5.1,5.4,17.7,19.9,25.4,9.8],"2021-07":[10.6,5.9,20.4,23.5,9.3,25.2,19.6,6.5,19.3,10.4,23.6,13.6,15.0,19.8,21.1,17.9,12.4,17.8,18.8,13.5,19.4,21.3,10.8,23.7,17.5,25.5,5.7,16.1,18.8,18.9,15.1],"2021-08":[20.5,13.8,29.8,8.7,17.2,17.8,22.2,1.9,24.6,11.4,26.5,13.5,2.0,21.9,8.3,19.2,3.1,25.2,7.6,25.3,19.0,26.3,14.7,13.7,20.1,12.4,3.8,33.9,15.0,22.0,26.9],"2021-09":[20.4,4.2,21.9,12.4,18.9,14.8,5.6,19.6,2.0,13.1,18.0,24.0,9.1,24.0,15.1,20.0,15.5,14.7,25.1,11.8,22.5,11.1,6.3,17.7,16.9,11.6,20.4,18.7,13.1,4.9],"2021-10":[12.1,15.7,6.9,16.8,10.6,2.8,11.2,3.9,17.1,9.5,13.8,13.6,6.6,9.8,11.0,13.4,6.9,10.5,17.1,6.4,22.3,14.8,7.4,3.7,9.2,8.2,11.2,18.0,18.4,8.9,3.9],"2021-11":[6.5,12.9,14.2,9.9,8.4,12.1,2.4,18.6,6.8,11.2,9.6,12.0,15.1,9.3,14.3,13.6,12.8,9.5,14.3,4.2,5.1,12.6,13.8,16.1,1.0,7.5,8.7,9.7,10.4,15.1],"2021-12":[10.5,9.9,8.6,9.8,18.1,8.1,13.0,12.0,4.1,11.3,5.9,0.9,10.6,3.5,6.5,13.0,3.6,9.9,7.7,14.8,11.4,10.9,10.7,11.4,6.4,6.7,11.4,9.4,11.8,11.4,11.8],"2022-01":[17.8,12.4,15.7,1.1,12.5,3.5,9.2,18.9,8.4,12.7,6.0,3.1,12.0,17.6,13.2,20.9,3.2,8.2,7.5,10.3,10.8,19.4,16.8,1.4,12.5,7.4,12.5,14.5,10.8,3.9,13.1],"2022-02":[15.9,17.7,10.8,6.9,14.1,11.9,18.0,25.8,25.7,12.1,1.5,10.7,25.5,12.3,12.8,9.7,24.4,19.4,15.1,10.7,10.0,13.6,19.3,14.1,14.5,17.1,20.3,3.7],"2022-03":[12.3,25.4,17.7,17.8,25.9,14.2,6.3,1.8,15.4,23.9,7.9,13.4,12.6,27.9,11.8,21.3,19.8,33.4,14.6,7.3,27.9,5.4,3.1,22.3,16.5,13.0,34.5,22.3,26.0,7.7,5.4],"2022-04":[9.7,16.5,20.3,26.1,17.0,29.3,25.7,20.9,36.2,13.7,27.8,13.4,33.9,26.6,32.1,29.2,8.8,26.5,25.9,22.0,9.4,19.2,33.4,8.3,27.0,3.5,13.3,18.6,20.4,8.4],"2022-05":[18.2,12.7,16.5,20.0,32.9,9.9,30.3,18.0,13.0,14.0,20.4,25.9,11.1,27.2,18.8,2.0,14.4,15.0,35.2,28.6,23.1,11.5,10.4,30.5,8.5,13.2,20.4,18.3,8.7,23.0,16.2],"2022-06":[8.2,11.7,14.0,19.9,26.1,12.3,17.9,28.7,20.8,12.3,25.9,20.5,13.8,17.1,10.5,17.6,14.6,1.8,29.8,25.1,26.6,24.7,25.4,15.9,11.5,18.3,14.3,23.9,14.1,20.1],"2022-07":[11.2,10.3,15.6,15.3,12.6,5.5,24.2,19.7,24.2,21.4,16.3,40.0,19.8,11.9,22.1,14.8,11.7,18.3,11.0,30.3,9.4,23.3,22.6,6.4,9.0,7.0,16.1,10.4,5.4,2.9,7.5],"2022-08":[24.9,23.9,28.2,19.3,7.1,5.5,13.9,13.4,33.3,20.4,21.5,5.1,28.8,33.7,36.1,10.9,36.3,20.2,13.8,10.8,21.7,12.4,26.5,21.3,20.9,23.5,1.9,3.4,14.6,18.5,1.7],"2022-09":[8.0,6.6,30.8,4.6,15.3,7.4,13.3,15.1,5.1,13.4,1.7,22.5,5.1,11.6,15.9,23.9,17.4,21.3,15.5,15.6,21.0,12.3,20.7,15.2,15.6,17.6,14.1,13.7,6.4,23.3],"2022-10":[8.6,25.1,7.3,14.4,9.0,16.6,15.5,10.4,11.9,11.2,12.3,5.5,1.7,10.9,8.3,2.5,21.0,16.4,7.6,10.5,7.7,13.6,11.3,14.0,15.0,10.2,12.7,1.0,1.8,16.6,15.2],"2022-11":[20.7,7.3,2.6,6.1,7.6,23.5,13.9,7.5,16.9,12.7,18.9,10.8,14.5,1.4,10.9,16.3,10.7,10.5,18.5,11.1,14.4,13.0,10.1,14.8,19.1,8.0,6.1,1.0,11.5,6.3],"2022-12":[8.1,5.5,5.8,10.0,8.1,9.8,12.1,14.6,10.8,5.3,9.1,13.9,9.1,13.5,8.2,12.7,7.9,8.6,6.7,3.2,8.0,9.4,10.9,8.4,2.2,4.9,13.9,12.9,6.8,6.3,5.7],"2023-01":[8.4,15.0,7.8,11.7,13.1,9.9,8.5,11.9,10.9,6.3,10.3,21.0,12.7,15.1,7.3,13.4,18.7,9.6,10.4,19.0,21.9,10.0,5.8,7.0,16.5,14.6,4.1,12.3,13.3,13.7,6.2],"2023-02":[7.3,1.7,14.5,5.9,5.7,1.6,22.5,22.5,16.7,3.1,18.6,13.7,20.5,8.2,16.7,24.3,18.0,20.2,1.6,22.6,21.4,22.8,12.0,12.1,15.3,20.9,12.6,17.6],"2023-03":[23.4,12.6,25.4,25.7,10.5,19.6,18.1,18.5,23.4,15.4,11.4,25.5,1.8,12.0,19.1,15.6,26.4,18.3,6.7,18.2,20.7,30.6,18.3,22.0,1.6,15.2,16.3,17.7,18.8,21.1,3.5],"2023-04":[17.4,21.0,6.4,21.9,15.3,33.6,3.2,17.6,20.3,18.9,27.2,25.4,23.6,27.7,20.8,6.6,14.9,13.6,38.6,24.5,12.0,18.5,14.5,27.5,21.8,18.3,11.0,4.3,21.3,3.0],"2023-05":[5.0,11.3,4.5,9.4,19.2,16.5,23.7,24.4,28.1,28.9,17.3,15.6,28.0,10.7,30.1,13.1,24.0,13.2,27.0,20.8,33.3,18.5,12.7,25.7,19.0,22.8,16.2,16.8,12.0,23.1,8.9],"2023-06":[14.0,8.3,11.8,10.3,21.3,1.8,10.3,11.1,25.2,16.6,10.2,17.4,36.6,16.0,28.9,10.9,38.4,30.2,22.6,9.6,19.7,22.5,21.3,31.4,22.9,33.6,23.7,8.2,4.4,21.4],"2023-07":[9.2,9.2,10.6,16.8,7.3,11.6,23.4,19.9,31.2,17.7,17.5,16.9,8.9,11.1,20.1,9.9,20.7,14.5,21.1,5.6,14.4,7.4,16.5,18.7,24.2,13.1,16.5,11.3,12.7,7.5,14.8],"2023-08":[6.1,23.5,11.7,16.0,17.5,23.6,14.4,13.1,15.6,43.4,22.3,25.4,23.6,10.0,5.7,16.6,35.3,2.3,18.6,19.0,16.6,21.5,22.1,29.1,20.1,19.1,17.3,3.9,30.5,27.5,32.1],"2023-09":[21.9,6.0,16.3,19.4,23.3,22.4,23.8,9.8,26.7,9.7,25.2,23.2,16.3,11.0,9.4,15.0,10.9,25.8,10.9,13.5,7.7,25.3,10.0,4.0,29.2,25.0,16.5,12.7,11.8,22.8],"2023-10":[6.8,9.2,13.4,6.3,15.2,14.7,7.8,15.6,10.1,6.1,15.5,18.7,18.7,12.6,19.4,14.3,1.2,16.7,12.7,12.0,4.8,12.0,15.2,10.4,8.3,11.0,10.5,9.9,2.8,12.3,13.9],"2023-11":[5.2,12.0,8.2,5.4,7.0,6.3,12.1,6.9,16.8,10.6,14.4,8.3,7.2,9.9,9.4,4.0,11.9,18.8,11.0,11.3,8.8,14.4,5.2,9.1,11.8,11.8,11.1,4.6,5.7,7.4],"2023-12":[10.9,4.7,10.2,5.0,2.8,8.2,14.9,6.9,5.7,8.0,7.1,10.8,6.3,11.0,10.9,14.3,3.8,6.1,17.3,13.4,8.7,15.1,7.0,11.1,14.2,9.4,10.2,8.1,8.6,9.9,2.2],"2024-01":[5.9,5.8,12.9,16.9,7.8,3.2,16.2,7.6,10.0,2.7,4.3,13.9,10.7,11.9,17.4,8.0,8.3,18.1,18.8,19.5,7.0,13.6,16.3,1.1,6.4,13.6,4.0,14.2,18.4,13.1,10.4],"2024-02":[9.7,18.3,16.0,22.7,14.6,20.0,16.1,18.2,3.3,9.9,12.6,28.9,25.8,23.0,18.4,8.1,6.2,16.8,12.4,26.8,17.5,7.9,1.4,16.5,17.6,6.0,5.3,20.0,22.0],"2024-03":[14.3,22.9,21.1,9.2,16.4,1.6,20.8,23.3,20.6,19.1,10.8,17.5,19.2,19.6,20.3,13.0,5.7,24.2,19.7,9.7,26.7,16.3,20.4,14.8,11.6,5.7,13.4,16.0,23.8,13.3,20.1],"2024-04":[22.2,22.6,24.5,24.7,32.4,29.5,1.9,23.5,4.3,23.5,14.7,12.3,27.4,2.0,37.0,34.0,23.0,9.5,7.6,6.4,25.3,12.4,7.5,7.0,31.6,29.3,16.8,21.3,9.6,27.9],"2024-05":[10.8,24.6,31.2,12.9,17.7,5.6,23.9,15.7,29.7,17.8,19.7,27.7,9.9,1.9,29.7,23.1,27.1,23.8,25.3,9.9,31.0,22.7,26.3,8.3,10.4,24.5,25.6,20.4,10.0,16.4,11.5],"2024-06":[11.7,10.4,18.3,16.4,18.6,21.0,6.9,15.2,11.3,22.9,20.7,11.7,19.9,17.3,21.7,18.6,15.5,12.8,5.0,17.0,20.3,8.6,10.2,17.3,12.7,9.3,20.4,21.0,19.8,14.1],"2024-07":[4.7,19.5,20.2,12.8,10.9,30.5,3.1,19.8,12.3,null,null,28.9,25.3,10.9,1.8,19.4,38.1,11.9,14.7,3.8,22.1,16.0,16.5,24.4,4.7,14.7,11.8,1.5,17.7,25.6,20.5],"2024-08":[19.2,17.9,6.0,9.8,3.8,28.9,17.3,21.6,13.9,15.5,16.0,26.1,22.4,16.5,18.2,23.3,39.5,24.8,7.5,11.0,13.3,9.3,14.9,19.3,11.5,24.8,29.9,12.3,26.3,17.9,16.3],"2024-09":[21.1,18.9,1.7,9.1,17.2,16.1,21.4,19.4,9.1,15.9,23.2,33.8,17.0,14.2,11.9,22.4,14.8,27.9,14.9,15.6,17.8,19.8,17.1,4.2,1.8,7.9,28.2,2.7,9.0,12.3],"2024-10":[9.5,12.9,2.8,14.4,9.5,4.7,11.8,9.8,11.6,9.9,14.8,6.9,18.4,16.8,9.8,10.5,9.7,11.2,7.4,9.7,12.9,4.5,12.4,18.1,11.8,0.9,8.8,16.9,12.4,13.0,11.1],"2024-11":[8.9,4.0,9.1,9.3,11.2,15.7,7.6,5.9,9.9,4.9,8.1,9.7,13.3,9.6,14.4,20.7,13.4,15.6,6.3,8.5,2.4,8.2,12.9,16.0,11.8,5.0,12.3,16.4,0.9,8.6],"2024-12":[5.6,10.9,6.4,12.4,1.1,9.4,10.0,1.1,4.9,14.8,9.8,16.0,1.1,8.4,15.7,19.1,8.7,2.2,1.1,4.3,17.7,16.0,12.6,15.0,5.8,10.6,8.8,12.8,2.2,1.3,13.3],"2025-01":[11.7,3.9,14.6,12.4,16.5,10.2,13.5,21.8,17.4,17.9,7.3,13.7,18.4,7.3,11.7,19.1,5.1,6.3,11.8,18.4,1.4,23.6,19.4,27.1,5.7,15.6,8.9,9.7,11.8,1.7,8.8],"2025-02":[8.1,14.3,6.7,5.7,18.9,14.2,15.2,16.8,10.1,16.4,19.3,9.7,16.9,7.4,11.8,23.4,1.6,18.3,20.5,13.6,8.1,10.8,23.2,22.9,17.4,8.6,12.4,11.3],"2025-03":[6.9,15.9,14.5,12.7,24.1,24.3,10.4,10.8,26.1,12.3,4.9,19.3,16.1,17.8,11.1,41.9,16.9,9.3,26.3,4.9,19.4,25.1,11.1,33.5,12.1,5.1,18.4,19.5,16.1,19.2,16.0],"2025-04":[21.6,16.4,17.2,24.4,16.1,23.8,18.0,30.2,29.7,4.6,12.7,11.3,13.3,32.5,14.1,10.7,17.9,30.1,9.4,24.4,20.7,17.7,22.5,5.6,12.6,11.8,20.2,16.8,11.5,13.9],"2025-05":[7.6,8.4,12.6,27.0,19.7,24.4,11.4,7.5,7.7,15.9,12.7,10.1,30.9,9.5,19.5,23.2,13.0,14.5,25.0,35.3,35.2,31.6,24.1,26.8,18.8,14.4,23.1,19.1,17.5,21.4,15.5],"2025-06":[9.8,22.0,13.8,13.2,6.0,30.7,19.0,27.1,5.3,2.1,17.3,17.9,18.2,26.8,21.0,14.4,12.0,28.7,26.1,2.7,25.5,19.5,2.0,30.6,20.5,19.1,6.2,12.2,22.5,25.1],"2025-07":[18.5,14.1,13.0,17.3,13.0,26.3,17.4,24.5,10.4,17.9,17.8,19.5,6.0,32.4,22.9,30.7,19.0,17.3,15.2,19.0,11.9,21.1,13.4,36.1,31.4,15.4,21.3,18.9,1.7,11.7,16.7],"2025-08":[20.6,19.6,6.9,15.5,9.8,12.0,5.6,2.1,14.5,16.3,13.9,7.5,2.5,25.0,15.5,20.7,14.4,28.8,19.0,18.2,18.4,21.6,11.4,8.3,17.3,22.6,9.0,10.9,18.6,14.4,9.3],"2025-09":[24.8,10.1,2.6,12.0,16.2,10.6,12.9,28.0,18.1,27.7,27.4,10.6,18.5,4.9,11.7,25.0,20.2,15.9,26.9,3.8,1.8,16.4,20.6,22.8,12.8,29.5,3.7,12.1,2.0,16.1],"2025-10":[7.3,7.7,11.8,16.0,15.8,13.6,12.7,9.4,13.8,15.0,13.4,5.4,8.6,19.1,11.4,6.6,17.6,10.8,13.5,14.3,16.3,26.2,15.6,20.5,15.9,21.2,6.7,7.9,17.0,3.3,9.2],"2025-11":[8.4,16.6,8.3,6.3,11.2,8.7,18.7,11.8,18.3,6.5,8.4,11.8,2.6,10.7,3.7,7.9,11.7,4.3,14.0,10.2,6.6,18.7,14.2,11.5,6.9,13.2,7.2,10.8,14.3,7.0],"2025-12":[2.7,13.4,10.2,15.1,6.3,14.0,7.5,9.1,6.9,8.0,10.5,10.8,10.5,5.1,9.8,9.9,12.0,13.0,8.6,11.6,10.2,11.4,9.8,10.4,7.2,11.6,6.8,6.2,6.5,6.0,9.5],"2026-01":[9.7,12.7,11.4,9.7,6.8,11.9,9.8,13.6,8.9,7.3,4.4,7.5,5.5,6.5,6.8,15.0,6.4,4.9,14.5,15.5,16.4,12.3,12.2,5.4,6.4,10.0,9.1,15.0,10.4,13.7,8.9],"2026-02":[8.1,11.7,8.7,12.6,19.5,26.3,5.0,27.6,2.0,15.6,18.4,28.3,24.3,14.5,27.3,20.3,2.0,10.3,14.9,20.8,22.2,7.0,1.6,12.9,23.5,34.9,12.9,10.3],"2026-03":[7.1,11.6,14.3,21.6,29.1,18.2,23.0,19.5,17.1,20.4,11.4,9.0,8.4,3.8,23.6,34.6,18.3,15.7,17.2,19.9,15.0,11.3,20.8,23.3,3.8,28.8,2.7,9.7,8.3,1.5,11.0],"2026-04":[9.9,7.4,15.3,10.7,18.3,21.2,18.0,29.7,32.5,2.3,12.5,15.3,18.1,24.5,20.1,2.3,30.6,29.7,42.5,18.1,29.3,7.6,27.2,14.9,28.4,38.8,20.6,24.1,20.7,6.3],"2026-05":[18.9,13.5,24.2,22.0,24.9,27.7,18.2,8.2,17.2,8.3,30.1,19.6,26.2,18.3,13.2,7.2,28.8,8.5,28.2,14.8,25.2,21.7,8.2,27.5,27.4,13.0,20.3,4.4,27.9,11.4,16.5],"2026-06":[7.5,5.3,13.2,17.1,30.0,6.3,22.5,19.1,19.0,32.6,5.1,19.7,21.5,12.0,20.0,16.3,18.6,14.6,27.6,17.1,21.2,4.2,21.2,17.7,22.0,18.5,27.7,8.4,20.1,13.5],"2026-07":[15.7,12.7,19.7,7.8,17.1,21.0,20.5,8.4,14.6,28.8,25.4,23.0,17.4,27.5,14.8,26.7,27.2,32.4,16.5,19.1,7.7,13.0,11.4,19.2,15.7,16.2,9.6,20.6,1.7,8.0,25.0],"2026-08":[20.6,14.8,32.6,11.5,25.8,15.9,15.6,21.4,7.3,1.9,26.7,22.8,19.3,18.6,27.0,14.6,23.1,20.8,14.4,22.1,31.7,3.8,30.7,11.3,30.8,24.7,7.3,15.1,22.9,22.2,19.6],"2026-09":[16.9,1.5,35.5,13.0,16.9,11.0,25.5,8.0,20.0,17.9,15.3,15.9,5.0,19.6,13.7,18.5,11.9,15.4,14.3,18.1,19.8,15.1,7.8,19.0,19.4,14.1,26.9,12.4,18.6,4.0],"2026-10":[14.2,6.4,8.8,1.3,12.0,11.1,12.0,19.1,14.7,11.5,14.8,14.2,14.3,16.2,5.3,6.6,15.3,9.1,10.3,16.8,25.8,8.0,13.3,15.4,11.1,10.9,13.7,9.8,1.1,18.3,10.5],"2026-11":[10.8,15.0,4.9,11.5,13.3,8.8,11.6,14.2,14.3,9.8,9.8,13.5,12.0,12.3,11.0,7.0,9.1,6.8,13.2,12.2,5.4,7.6,7.8,7.8,13.1,4.0,4.6,11.7,12.9,12.4],"2026-12":[14.7,10.1,4.8,12.1,12.8,14.7,12.2,6.7,10.9,4.2,9.8,19.8,15.4,4.6,14.5,12.3,9.1,4.6,10.2,7.1,11.2,5.3,10.5,7.0,8.6,null,null,null,null,null,null]},"scenarios":{"warn":{"excludedYears":[2022],"files":[{"name":"dataOutput_2022.csv","cause":"列不足：「発電量(kwh)」列が見つかりません","fix":"アプリから CSV を再出力し、元の形式のまま差し替えてください"}]},"error":{"files":[{"name":"dataOutput_2024.csv","cause":"列不足：「データ日時」列が見つかりません","fix":"アプリから CSV を再出力してください"},{"name":"dataOutput_2025.csv","cause":"日時不正：「データ日時」が YYYY/MM/DD HH:MM 形式ではありません（3行目）","fix":"Excel などで編集した場合は、元の出力ファイルを使用してください"},{"name":"dataOutput_2026.csv","cause":"形式不正：発電量(kwh) に数値以外が含まれています（128行目）","fix":"アプリから CSV を再出力してください"}]}}};
+
+const TOPN = 5; // 補助指標（CR-5）：月内の上位日数。未確定のため可変パラメータ
+const COLOR = { accent:'#1d4ed8', ink:'#0f172a', gray:'#94a3b8', band:'#e2e8f0', median:'#64748b', low:[213,94,0], high:[0,114,178] };
+const $ = id => document.getElementById(id);
+const pad = n => String(n).padStart(2,'0');
+const ymKey = (y,m) => y + '-' + pad(m);
+const fmt = n => Math.round(n).toLocaleString('ja-JP');
+const median = a => { const s=[...a].sort((x,y)=>x-y), k=s.length; return k%2 ? s[(k-1)/2] : (s[k/2-1]+s[k/2])/2; };
+const pct = v => (v>=0?'+':'−') + Math.abs(v*100).toFixed(1) + '%';
+
+/* ---------- ステート ---------- */
+const STATES = [
+  ['empty','Empty'],['loading','Loading'],['ready','Ready（通常）'],['warn','一部除外・警告'],['error','Error（全件失敗）'],['short','1年分のみ（境界）']
+];
+let state = 'empty', tab = 'C', sel = null, errClosed = false, eMode = 'kwh', lastExcl = [], lastShort = false, focusYearSel = null, loadTimer = null;
+const SHORT = { year:2025, lastMonth:8 };  // 境界ステート：2025年1〜8月のみ（1年・12か月未満）
+const isShort = () => state==='short' || ((state==='loading'||state==='error') && lastShort);
+const keepPrior = () => $('keepPrior').checked;
+
+/* ---------- 導出（バックエンド相当） ---------- */
+function build(excl) {
+  const mon = MOCK_DATA.monthly.filter(r => !excl.includes(r.year) && (!isShort() || (r.year===SHORT.year && r.month<=SHORT.lastMonth)));
+  const map = {}; mon.forEach(r => map[ymKey(r.year,r.month)] = r);
+  const base = {};
+  for (let m=1;m<=12;m++) {
+    const v = mon.filter(r => r.month===m && r.complete).map(r => r.kwh);
+    base[m] = v.length>=2 ? { min:Math.min(...v), med:median(v), max:Math.max(...v), n:v.length } : null;
+  }
+  const diff = r => (r.complete && base[r.month]) ? (r.kwh - base[r.month].med)/base[r.month].med : null;
+  const years = []; for (let y=MOCK_DATA.monthly[0].year; y<=MOCK_DATA.monthly[MOCK_DATA.monthly.length-1].year; y++) years.push(y);
+  if (isShort()) years.splice(0, years.length, SHORT.year);
+  // 連続時系列（欠けた月は null）
+  const first = mon[0], last = mon[mon.length-1], axis = [];
+  for (let y=first.year, m=first.month; y<last.year || (y===last.year && m<=last.month); ) { axis.push(ymKey(y,m)); if (++m>12) { m=1; y++; } }
+  const roll = axis.map((k,i) => {
+    if (i<11) return null; let s=0;
+    for (let j=i-11;j<=i;j++) { const r = map[axis[j]]; if (!r || !r.complete) return null; s += r.kwh; }
+    return Math.round(s);
+  });
+  return { mon, map, base, diff, years, axis, roll, first, last };
+}
+let M = build([]);
+const exclYears = () => (state==='warn') ? MOCK_DATA.scenarios.warn.excludedYears : (state==='ready' ? [] : lastExcl);
+
+/* ---------- 表示制御 ---------- */
+function setState(s) {
+  clearTimeout(loadTimer);
+  state = s; errClosed = false;
+  if (s==='ready') { lastExcl = []; lastShort = false; }
+  if (s==='warn') { lastExcl = MOCK_DATA.scenarios.warn.excludedYears; lastShort = false; }
+  if (s==='short') { lastExcl = []; lastShort = true; }
+  if (s==='empty') { lastExcl = []; lastShort = false; focusYearSel = null; }
+  M = build(exclYears());
+  if (sel && !M.map[ymKey(sel.y,sel.m)]) sel = null;
+  if (s==='empty') { sel = null; tab='C'; }
+  render();
+}
+function simulateLoad(next) {
+  if (state==='loading') return;
+  const prev = state;
+  setState('loading');
+  loadTimer = setTimeout(() => setState(next || 'ready'), 1400);
+}
+
+function render() {
+  const hasResults = state==='ready' || state==='warn' || state==='short' || ((state==='loading'||state==='error') && keepPrior() && (lastExcl!==null) && hadResult());
+  const showSkeleton = state==='loading' && !hasResults;
+  // ステートバー
+  $('stateButtons').innerHTML = STATES.map(([k,l]) => `<button class="mock-btn ${k===state?'active':''}" data-state="${k}">${l}</button>`).join('');
+  // A
+  const loading = state==='loading';
+  $('loadingBadge').classList.toggle('hidden', !loading); $('loadingBadge').classList.toggle('flex', loading);
+  $('dropZone').style.opacity = loading ? .5 : 1; $('dropZone').style.pointerEvents = loading ? 'none' : 'auto';
+  $('btnFolder').disabled = loading;
+  const compact = hasResults || state==='error' || loading;
+  const barMode = hasResults && (state==='ready' || state==='warn' || state==='short');
+  $('areaA').classList.toggle('compact', barMode);
+  $('dropInner').className = barMode ? '' : (compact ? 'py-3' : 'py-10');
+  $('errorBox').classList.toggle('hidden', !(state==='error' && !errClosed));
+  $('errKeep').style.display = hasResults ? '' : 'none';
+  $('errRows').innerHTML = MOCK_DATA.scenarios.error.files.map(f => `<tr class="border-t border-red-100"><td class="p-1.5 num">${f.name}</td><td class="p-1.5">${f.cause}</td><td class="p-1.5">${f.fix}</td></tr>`).join('');
+  // サマリ・除外ファイル
+  const exc = hasResults ? exclYears() : [];
+  const nAll = isShort() ? 1 : MOCK_DATA.meta.fileCount;
+  $('summaryRow').classList.toggle('hidden', !hasResults);
+  $('sumPeriod').textContent = isShort() ? '2025/01/01 〜 2025/08/31' : MOCK_DATA.meta.periodLabel;
+  $('sumFiles').textContent = `${nAll} ファイル（正常 ${nAll-exc.length} ／ 除外 ${exc.length}）`;
+  const warn = hasResults && exc.length>0;
+  $('exclBox').classList.toggle('hidden', !warn);
+  $('exclRows').innerHTML = warn ? MOCK_DATA.scenarios.warn.files.map(f => `<tr class="border-t border-amber-100"><td class="p-1.5 num">${f.name}</td><td class="p-1.5">${f.cause}</td><td class="p-1.5">${f.fix}</td></tr>`).join('') : '';
+  $('warnBanner').classList.toggle('hidden', !warn);
+  $('warnText').textContent = warn ? `${exc.join('・')}年のデータを除外して表示中（結果に欠けがあります）` : '';
+  $('guide').open = (state==='empty');
+  // 結果エリア
+  $('emptyPH').classList.toggle('hidden', state!=='empty');
+  $('skeleton').classList.toggle('hidden', !showSkeleton);
+  $('content').classList.toggle('hidden', !hasResults);
+  $('content').style.opacity = loading ? .45 : 1;
+  $('content').style.pointerEvents = loading ? 'none' : 'auto';
+  if (hasResults) { drawB(); drawPanel(); }
+}
+// 直前に結果表示ができていたか（Empty からの Loading/Error では結果なし）
+let everReady = false;
+function hadResult() { return everReady; }
+
+/* ---------- B ---------- */
+let chartA, chartC, chartD1, chartD2;
+function colorFor(d) {
+  if (d===null) return '#fff';
+  const t = Math.min(Math.abs(d)/0.25,1)*0.5, c = d<0 ? COLOR.low : COLOR.high;
+  return `rgba(${c[0]},${c[1]},${c[2]},${t.toFixed(2)})`;
+}
+function drawB() {
+  const { base, map, years, diff } = M;
+  const exc = exclYears();
+  const focusY = getFocusY();
+  // (b) ヒートマップ
+  let h = '<table class="hm w-full border-collapse table-fixed num text-xs"><thead><tr><th class="w-11 text-left text-slate-500 font-medium pb-1">年</th>';
+  for (let m=1;m<=12;m++) h += `<th class="text-slate-500 font-medium pb-1">${m}月</th>`;
+  h += '</tr></thead><tbody>';
+  years.forEach(y => {
+    const isExcY = exc.includes(y);
+    h += `<tr><td class="${isExcY?'':'yr '}font-medium ${y===focusY?'text-blue-700 underline':'text-slate-600'}" ${isExcY?'':`data-year="${y}" title="${y}年を(a)で強調表示"`}>${y}</td>`;
+    if (exc.includes(y)) { h += `<td colspan="12" class="hatch text-center text-slate-500 text-[11px] border border-white">${y}年のファイルを除外したため、データなし</td></tr>`; return; }
+    for (let m=1;m<=12;m++) {
+      const r = map[ymKey(y,m)];
+      if (!r) h += '<td class="text-center text-slate-300 border border-white">–</td>';
+      else if (!r.complete) h += `<td class="hatch text-center text-slate-500 border border-white" title="${y}年${m}月：${fmt(r.kwh)} kWh（途中月のため年比較から除外）">—</td>`;
+      else {
+        const d = diff(r), isSel = sel && sel.y===y && sel.m===m;
+        h += `<td class="cell ${isSel?'sel':''}" data-y="${y}" data-m="${m}" style="background:${colorFor(d)}" title="${y}年${m}月：${fmt(r.kwh)} kWh${d===null?'（基準なし）':'（基準中央値比 '+pct(d)+'）'}">${fmt(r.kwh)}</td>`;
+      }
+    }
+    h += '</tr>';
+  });
+  h += '<tr><td class="text-[11px] text-slate-500 pt-1.5 leading-tight">基準中央値</td>';
+  for (let m=1;m<=12;m++) h += `<td class="text-center text-[11px] text-slate-500 pt-1.5 italic">${base[m]?fmt(base[m].med):'–'}</td>`;
+  h += '</tr></tbody></table>';
+  $('heatmap').innerHTML = h;
+
+  // 除外月の注記（CR-7）
+  const ex = M.mon.filter(r => !r.complete);
+  $('exclMonths').classList.toggle('hidden', ex.length===0);
+  $('exclMonthCount').textContent = ex.length;
+  $('exclMonthRows').innerHTML = ex.map(r => {
+    const reason = (r.year===M.first.year && r.month===M.first.month) ? 'データの開始が月の途中のため（1か月分に満たない）' : 'データが月の途中までのため（1か月分に満たない）';
+    return `<tr class="border-t border-slate-100"><td class="p-1.5">${r.year}年${r.month}月</td><td class="p-1.5 text-right num">${fmt(r.kwh)}</td><td class="p-1.5">${reason}。年比較からは除外、全期間推移には含めています。</td></tr>`;
+  }).join('');
+
+  // (a) 基準レンジ
+  const months = Array.from({length:12},(_,i)=>i+1);
+  const hasBase = Object.values(base).some(Boolean);
+  $('noBaseNote').classList.toggle('hidden', hasBase);
+  const pts = [], focus = [];
+  M.mon.filter(r => r.complete).forEach(r => {
+    const d = diff(r), item = { value:[r.month-1, r.kwh], y:r.year, m:r.month, d };
+    if (r.year===focusY) focus.push(item); else pts.push(item);
+  });
+  const focusLine = months.map(m => { const r = map[ymKey(focusY,m)]; return (r&&r.complete) ? { value:r.kwh, y:focusY, m, d:diff(r) } : null; });
+  const selR = sel && map[ymKey(sel.y,sel.m)];
+  const selPt = (selR && selR.complete) ? [{ value:[sel.m-1, selR.kwh] }] : [];  // 途中月は(a)に点がないため描画しない
+  chartA.setOption({
+    animation:false, grid:{ left:52, right:12, top:34, bottom:26 },
+    legend:{ top:0, itemWidth:14, itemHeight:8, textStyle:{fontSize:11,color:'#475569'}, data:hasBase ? ['基準レンジ（最小〜最大）','基準中央値','他の年',`${focusY}年`] : [`${focusY}年`] },
+    tooltip:{ trigger:'item', formatter:p => p.data && p.data.y ? `<b>${p.data.y}年${p.data.m}月</b><br>${fmt(p.data.value[1]!==undefined?p.data.value[1]:p.data.value)} kWh<br>基準中央値比 ${p.data.d===null?'—':pct(p.data.d)}` : '' },
+    xAxis:{ type:'category', data:months.map(m=>m+'月'), boundaryGap:true, axisLabel:{fontSize:11}, axisTick:{show:false} },
+    yAxis:{ type:'value', name:'kWh／月', nameTextStyle:{fontSize:11,color:'#64748b'}, min:v => Math.max(0, Math.floor(v.min*0.85/50)*50), axisLabel:{fontSize:11}, splitLine:{lineStyle:{color:'#eef2f6'}} },
+    series:[
+      { name:'_min', type:'line', stack:'band', data:months.map(m=>base[m]?base[m].min:null), symbol:'none', lineStyle:{opacity:0}, silent:true, tooltip:{show:false} },
+      { name:'基準レンジ（最小〜最大）', type:'line', stack:'band', data:months.map(m=>base[m]?base[m].max-base[m].min:null), symbol:'none', lineStyle:{opacity:0}, areaStyle:{color:COLOR.band}, silent:true },
+      { name:'基準中央値', type:'line', data:months.map(m=>base[m]?base[m].med:null), symbol:'none', lineStyle:{color:COLOR.median,width:1.5,type:'dashed'}, silent:true },
+      { name:'他の年', type:'scatter', data:pts, symbolSize:6, itemStyle:{color:'#fff',borderColor:COLOR.gray,borderWidth:1.2} },
+      { name:`${focusY}年`, type:'line', data:focusLine, symbolSize:9, itemStyle:{color:COLOR.accent}, lineStyle:{color:COLOR.accent,width:2.2}, z:5 },
+      { name:'_sel', type:'scatter', data:selPt, symbolSize:22, itemStyle:{color:'transparent',borderColor:COLOR.ink,borderWidth:2}, silent:true, z:9, tooltip:{show:false} }
+    ]
+  }, true);
+}
+
+/* ---------- 詳細パネル ---------- */
+function drawPanel() {
+  ['C','D','E'].forEach(t => $('panel'+t).classList.toggle('hidden', t!==tab));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab===tab));
+  $('dTabLabel').textContent = sel ? `日次の詳細（${sel.y}/${pad(sel.m)}）` : '日次の詳細';
+  if (tab==='C') drawC(); if (tab==='D') drawD(); if (tab==='E') drawE();
+  requestAnimationFrame(() => [chartA,chartC,chartD1,chartD2].forEach(c => c && c.resize()));
+}
+function drawC() {
+  const { axis, map, roll } = M;
+  const bars = axis.map(k => { const r = map[k]; return r ? { value:r.kwh, symbol:'circle', symbolSize: r.complete ? 4 : 8, itemStyle: r.complete ? {color:'#64748b'} : {color:'#fff', borderColor:'#64748b', borderWidth:1.5} } : null; });
+  const rv = roll.filter(v=>v!==null);
+  chartC.setOption({
+    animation:false, grid:{ left:60, right:rv.length ? 68 : 20, top:36, bottom:30 },
+    legend:{ top:0, textStyle:{fontSize:11,color:'#475569'}, itemHeight:8 },
+    tooltip:{ trigger:'axis', axisPointer:{type:'line'}, valueFormatter:v => v==null?'—':fmt(v) },
+    xAxis:{ type:'category', data:axis, axisTick:{show:false}, axisLabel:{ interval:0, fontSize:11, formatter:v => axis.length<=12 ? v.slice(0,4)+'/'+v.slice(5) : (v.endsWith('-01') ? v.slice(0,4)+'年' : '') } },
+    yAxis:[
+      { type:'value', name:'月次（kWh/月）', min:0, nameTextStyle:{fontSize:11,color:'#64748b'}, axisLabel:{fontSize:11}, splitLine:{lineStyle:{color:'#eef2f6'}} },
+      { type:'value', show:rv.length>0, name:'直近12か月合計（kWh/年）', min:rv.length ? Math.floor(Math.min(...rv)*0.97/100)*100 : 0, max:rv.length ? Math.ceil(Math.max(...rv)*1.02/100)*100 : 1, nameTextStyle:{fontSize:11,color:COLOR.accent}, axisLabel:{fontSize:11,color:COLOR.accent}, splitLine:{show:false} }
+    ],
+    series:[
+      { name:'月次発電量', type:'line', data:bars, lineStyle:{color:'#94a3b8',width:1.2},
+        markLine: sel ? { silent:true, symbol:'none', label:{ formatter:`${sel.y}年${sel.m}月`, fontSize:11, color:COLOR.ink }, lineStyle:{color:COLOR.ink,width:1.5,type:'solid'}, data:[{xAxis:ymKey(sel.y,sel.m)}] } : undefined },
+      { name:'直近12か月合計', type:'line', yAxisIndex:1, data:roll, symbol:'none', connectNulls:false, lineStyle:{color:COLOR.accent,width:2.4} }
+    ]
+  }, true);
+  const firstIdx = roll.findIndex(v=>v!==null), firstRoll = firstIdx>=0 ? axis[firstIdx] : null, exc = exclYears();
+  $('noteC').innerHTML = `直近12か月合計は、連続する12か月がすべて完全月の期間のみ描画します（${firstRoll ? 'このデータでは '+firstRoll+' 以降。それ以前は空白' : 'このデータは12か月に満たない、または連続12か月が揃わないため描画できません'}）。白抜きの点は途中月（年比較からは除外。急落に見えないよう区別）。` + (exc.length ? ` <span class="text-amber-700">${exc.join('・')}年は除外ファイルのため空白になり、その前後12か月の合計も算出できません。</span>` : '');
+}
+function dailyInfo(y,m) {
+  const arr = MOCK_DATA.daily[ymKey(y,m)] || [];
+  const st = MOCK_DATA.meta.start, en = MOCK_DATA.meta.end; // [y,m,d]
+  const missing = [];
+  arr.forEach((v,i) => {
+    const d = i+1, t = y*10000+m*100+d;
+    if (t < st[0]*10000+st[1]*100+st[2] || t > en[0]*10000+en[1]*100+en[2]) return; // 期間外は欠損扱いしない
+    if (v===null) missing.push(d);
+  });
+  return { arr, missing };
+}
+function topAvg(arr) { const v = arr.filter(x=>x!==null).sort((a,b)=>b-a).slice(0,TOPN); return v.length ? v.reduce((a,b)=>a+b,0)/v.length : null; }
+function drawD() {
+  $('dEmpty').classList.toggle('hidden', !!sel); $('dBody').classList.toggle('hidden', !sel);
+  if (!sel) return;
+  const { y, m } = sel, r = M.map[ymKey(y,m)];
+  $('dTitle').textContent = `${y}年${m}月の日次推移（月合計 ${fmt(r.kwh)} kWh${r.complete?'':'・途中月'}）`;
+  $('topN1').textContent = TOPN;
+  const { arr, missing } = dailyInfo(y,m);
+  const top = new Set(arr.map((v,i)=>[v,i]).filter(x=>x[0]!==null).sort((a,b)=>b[0]-a[0]).slice(0,TOPN).map(x=>x[1]));
+  chartD1.setOption({
+    animation:false, grid:{ left:48, right:10, top:14, bottom:28 },
+    tooltip:{ trigger:'axis', valueFormatter:v=>v==null?'欠損':v.toFixed(1)+' kWh' },
+    xAxis:{ type:'category', data:arr.map((_,i)=>i+1), axisLabel:{fontSize:11}, axisTick:{show:false}, name:'日', nameTextStyle:{fontSize:11,color:'#64748b'} },
+    yAxis:{ type:'value', name:'kWh／日', nameTextStyle:{fontSize:11,color:'#64748b'}, axisLabel:{fontSize:11}, splitLine:{lineStyle:{color:'#eef2f6'}} },
+    series:[{ type:'bar', data:arr.map((v,i)=> v===null ? null : { value:v, itemStyle:{color: top.has(i) ? COLOR.accent : '#cbd5e1'} }), barCategoryGap:'20%' }]
+  }, true);
+  $('dMissing').textContent = missing.length ? `欠損・不完全な日：${missing.map(d=>m+'/'+d).join('、')}（棒なし）` : '';
+  // 右：補助指標（同月・全年）
+  $('d2Title').textContent = `補助指標：${m}月の上位${TOPN}日の平均発電量（kWh/日）— 年別推移`;
+  if (!r.complete) {
+    $('chartD2').classList.add('hidden'); $('d2Msg').classList.remove('hidden');
+    $('d2Msg').textContent = `${y}年${m}月は途中月のため、補助指標は算出しません（年比較と同じ基準で、完全月のみ対象）。`;
+  } else {
+    $('chartD2').classList.remove('hidden'); $('d2Msg').classList.add('hidden');
+    const ys = M.mon.filter(x => x.month===m && x.complete).map(x=>x.year);
+    const vals = ys.map(yy => topAvg(MOCK_DATA.daily[ymKey(yy,m)] || []));
+    chartD2.setOption({
+      animation:false, grid:{ left:48, right:10, top:14, bottom:28 },
+      tooltip:{ trigger:'axis', valueFormatter:v=>v==null?'—':v.toFixed(1)+' kWh/日' },
+      xAxis:{ type:'category', data:ys.map(v=>v+'年'), axisLabel:{fontSize:11}, axisTick:{show:false} },
+      yAxis:{ type:'value', name:'kWh／日（上位平均）', nameTextStyle:{fontSize:11,color:'#64748b'}, axisLabel:{fontSize:11}, splitLine:{lineStyle:{color:'#eef2f6'}} },
+      series:[{ type:'line', data:vals.map((v,i)=> ({ value:v, itemStyle:{color: ys[i]===y ? COLOR.accent : COLOR.gray}, symbolSize: ys[i]===y ? 13 : 7 })), lineStyle:{color:'#cbd5e1',width:1.5}, label:{ show:true, fontSize:10, formatter:p=>p.data.value.toFixed(1), color:'#475569', position:'top' } }]
+    }, true);
+  }
+}
+function drawE() {
+  const { map, years } = M, exc = exclYears();
+  const annual = {}; years.forEach(y => { const rs = Array.from({length:12},(_,i)=>map[ymKey(y,i+1)]); annual[y] = rs.every(r=>r&&r.complete) ? rs.reduce((a,r)=>a+r.kwh,0) : null; });
+  let h = '<table class="w-full text-xs num border-collapse"><thead><tr class="bg-slate-100 text-slate-600"><th class="p-1.5 text-left">年</th>';
+  for (let m=1;m<=12;m++) h += `<th class="p-1.5 text-right">${m}月</th>`;
+  h += '<th class="p-1.5 text-right border-l border-slate-300">年間合計 (kWh)</th><th class="p-1.5 text-right">前年比</th></tr></thead><tbody>';
+  years.forEach((y,i) => {
+    h += `<tr class="border-t border-slate-100"><td class="p-1.5 font-medium">${y}</td>`;
+    if (exc.includes(y)) { h += `<td colspan="14" class="p-1.5 text-center text-slate-500 hatch">ファイル除外のためデータなし</td></tr>`; return; }
+    for (let m=1;m<=12;m++) {
+      const r = map[ymKey(y,m)], p = map[ymKey(y-1,m)];
+      let t = '–', cls = 'text-slate-300';
+      if (r) {
+        if (!r.complete) { t = eMode==='kwh' ? fmt(r.kwh)+'*' : '—'; cls = 'text-slate-400'; }
+        else if (eMode==='kwh') { t = fmt(r.kwh); cls = ''; }
+        else if (p && p.complete) { const d = r.kwh/p.kwh-1; t = pct(d); cls = d<=-0.1 ? 'text-orange-700 font-semibold' : ''; }
+        else { t = '—'; cls = 'text-slate-400'; }
+      }
+      h += `<td class="p-1.5 text-right ${cls}">${t}</td>`;
+    }
+    const a = annual[y], pa = annual[y-1];
+    h += `<td class="p-1.5 text-right border-l border-slate-300 font-semibold">${a===null?'—':fmt(a)}</td><td class="p-1.5 text-right">${(a!==null&&pa!=null)?pct(a/pa-1):'—'}</td></tr>`;
+  });
+  h += '</tbody></table><p class="text-[11px] text-slate-500 mt-1">* 途中月（年比較から除外される月の参考値）</p>';
+  $('eTable').innerHTML = h;
+  document.querySelectorAll('#eSeg button').forEach(b => b.classList.toggle('on', b.dataset.m===eMode));
+}
+
+/* ---------- 選択操作 ---------- */
+// (a) の強調年：年ラベルのクリック > 選択中の年月の年 > 最新の完全年
+function getFocusY() {
+  const ok = M.mon.filter(r=>r.complete).map(r=>r.year);
+  const c = [focusYearSel, sel && sel.y].find(v => v!=null && ok.includes(v));
+  return c != null ? c : Math.max(...ok);
+}
+function selectYM(y,m,goDetail) {
+  focusYearSel = null;
+  if (sel && sel.y===y && sel.m===m && goDetail) { clearSel(); return; }
+  sel = { y, m }; if (goDetail) tab = 'D'; render();
+}
+function clearSel() { sel = null; tab = 'C'; render(); }
+
+/* ---------- 初期化・イベント ---------- */
+chartA = echarts.init($('chartA')); chartC = echarts.init($('chartC')); chartD1 = echarts.init($('chartD1')); chartD2 = echarts.init($('chartD2'));
+chartA.on('click', p => { if (p.data && p.data.y) selectYM(p.data.y, p.data.m, true); });
+chartC.on('click', p => { if (p.componentType==='series' && p.seriesName==='月次発電量') { const [y,m] = p.name.split('-').map(Number); selectYM(y,m,false); } });
+$('heatmap').addEventListener('click', e => {
+  const yr = e.target.closest('td.yr'); if (yr) { focusYearSel = +yr.dataset.year; render(); return; }  // 年ラベル：Dへ飛ばず(a)の強調年のみ切替
+  const td = e.target.closest('td.cell'); if (td) selectYM(+td.dataset.y, +td.dataset.m, true); });
+$('stateButtons').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { const s=b.dataset.state; if (s==='ready'||s==='warn'||s==='short') everReady = true; if (s==='empty') everReady = false; setState(s); } });
+document.querySelectorAll('.tab-btn').forEach(b => b.addEventListener('click', () => { tab = b.dataset.tab; drawPanel(); }));
+$('btnClearSel').addEventListener('click', clearSel);
+function stepSel(dir) { let i = M.axis.indexOf(ymKey(sel.y, sel.m)) + dir; while (i>=0 && i<M.axis.length && !M.map[M.axis[i]]) i += dir; if (i>=0 && i<M.axis.length) { const [y,m] = M.axis[i].split('-').map(Number); selectYM(y,m,false); } }
+$('btnPrev').addEventListener('click', () => stepSel(-1));
+$('btnNext').addEventListener('click', () => stepSel(1));
+$('errClose').addEventListener('click', () => { errClosed = true; render(); });
+$('keepPrior').addEventListener('change', render);
+$('eSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { eMode = b.dataset.m; drawE(); } });
+$('dropZone').addEventListener('click', () => { everReady = true; simulateLoad('ready'); });
+$('dropZone').addEventListener('dragover', e => e.preventDefault());
+$('dropZone').addEventListener('drop', e => { e.preventDefault(); everReady = true; simulateLoad('ready'); });
+window.addEventListener('resize', () => [chartA,chartC,chartD1,chartD2].forEach(c => c.resize()));
+setState('ready'); everReady = true; render();   // 初期表示は Ready（通常）
+</script>
+</body>
+</html>
