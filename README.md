@@ -8,12 +8,13 @@ Lean UX キャンバスから、デザインモック作成、フロントエン
     - VS Code の Draw.io Integration 拡張機能を使って、図の内容を確認する。
     - VS Code の `Draw.io: Convert To...` コマンドで、`.drawio.svg` ファイルに変換する（markdown ファイルへの埋め込みのため）。
     - 変換後、作成した `markdown` ファイルに図を埋め込みする。
-2. UI の情報設計。
+2. UI の要件定義と情報設計。
+    - 生成 AI の支援の上、[要件定義](ux\scope-requirements.md) を実施する。（[プロンプト](prompts_SDD\draft_scope_requirements.md)）
 3. VS Code 内でのデザインモックの作成。
 4. バックエンド部分の notebook 構築。（notebook が仕様を兼ねる）
 5. 仕様駆動開発によるフロントエンド + バックエンドの実装。
 
-    > 太陽光発電データ（1時間間隔）を題材に利用する。
+> 太陽光発電データ（1時間間隔）を題材に利用する。
 
 ## フォルダ・ファイル構成
 |フォルダ・ファイル|説明|備考|
@@ -24,7 +25,7 @@ Lean UX キャンバスから、デザインモック作成、フロントエン
 |prompts_SDD/|仕様駆動開発のドキュメント作成指示プロンプト|-|
 |src/|主要な実装コード（Clean Architecture）|-|
 |tests/|単体テスト・統合テストコード|-|
-|ux/|Lean UX, 情報設計, モック|-|
+|ux/|Lean UX, 要件定義, 情報設計, モック|-|
 |README.md|本リポジトリの概要|-|
 
 ## 環境
@@ -33,3 +34,4 @@ Lean UX キャンバスから、デザインモック作成、フロントエン
 ## 参考文献
 1. [Jeff Gothelf, Josh Seiden 著, 坂田一倫 監訳, 児島修 訳, Lean UX 第3版 ―アジャイルなチームによるプロダクト開発, オライリー・ジャパン, 2022](https://www.oreilly.co.jp/books/9784873119984/)
 2. [西見公宏，吉田真吾，大嶋勇樹, 実践Claude Code入門 ―現場で活用するためのAIコーディングの思考法, 技術評論社, 2025](https://gihyo.jp/book/2026/978-4-297-15354-0)
+3. [Jesse James Garrett 著, 上野学, 篠原稔和 訳, The Elements of User Experience 5段階モデルで考えるUXデザイン, マイナビブックス, 2022](https://book.mynavi.jp/ec/products/detail/id=129696)
