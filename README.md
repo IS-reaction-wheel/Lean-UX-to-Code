@@ -9,7 +9,7 @@ Lean UX キャンバスから、デザインモック作成、フロントエン
     - VS Code の `Draw.io: Convert To...` コマンドで、`.drawio.svg` ファイルに変換する（markdown ファイルへの埋め込みのため）。
     - 変換後、作成した `markdown` ファイルに図を埋め込みする。
 2. UI の要件定義と情報設計。
-    - 生成 AI の支援の上、[要件定義](ux\scope-requirements.md) を実施する。（[プロンプト](prompts_SDD\draft_scope_requirements.md)）
+    - 生成 AI の支援の上、[要件定義](ux/scope-requirements.md) を実施する。（[プロンプト](prompts_SDD/draft_scope_requirements.md)）
 3. VS Code 内でのデザインモックの作成。
 4. バックエンド部分の notebook 構築。（notebook が仕様を兼ねる）
 5. 仕様駆動開発によるフロントエンド + バックエンドの実装。
