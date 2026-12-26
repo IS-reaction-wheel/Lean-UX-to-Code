@@ -63,24 +63,24 @@
 ### 4.1 コアロジック計算定義・境界判定ルール（確定版）
 | 処理 | 定義・境界ルール | 対応要件 |
 |:---|:---|:---|
-| CSV 読み込み・結合 | `utf-8-sig` で読み込み、`データ日時`（`%Y/%m/%d %H:%M`）と `発電量(kwh)`（float）のみ抽出。重複日時は後勝ち（`keep="last"`）で排除し日時昇順に整列。 | FR-3, CR-8 |
-| 月次集計・完全月判定 | `(year, month)` 単位で `kwh` を合算。`実時間数 == 暦日数 × 24` かつ NaN なしを `complete = True` とする。不完全月は年比較から除外し、`exclude_reason` を付与（先頭月／末尾月／途中欠損を区別）。 | FR-4, FR-9, CR-7 |
+| CSV 読み込み・結合 | `utf-8-sig` で読み込み、`データ日時`（`%Y/%m/%d %H:%M`）と `発電量(kwh)`（float）のみ抽出。ブラウザ経由の入力順序不定を防ぐため**ファイル名昇順でソートしてから結合**し、重複日時は後勝ち（`keep="last"`）で排除して日時昇順に整列。 | FR-3, CR-8 |
+| 月次集計・完全月判定 | `(year, month)` 単位で `kwh` を合算。`実時間数 == 暦日数 × 24` かつ NaN なしを `complete = True` とする。不完全月は年比較から除外し、月内の実開始・終了時刻と欠損有無に基づき `exclude_reason` を付与（月初 `00:00` より後開始かつ途中欠損なし＝開始途中／月末 `23:00` より前終了かつ途中欠損なし＝途中まで／それ以外＝欠損時間あり）。 | FR-4, FR-9, CR-7 |
 | 基準レンジ・差 | 月（1〜12）ごとに全年の完全月（対象年自身を含む）から `min / med / max / n_years` を算出。`n_years >= 2` で基準成立（`has_baseline = True`）、1 年以下は基準不成立（`None`）。各完全月の差は `(kwh - base_med) / base_med`（`base_med > 0` かつ基準成立時のみ）。UI ヒートマップ B(b) の発散配色は **±20% で飽和**させる。 | FR-5, CR-1, CR-2 |
 | 連続時系列・直近12か月合計 | 最小年月〜最大年月の全暦月を欠けなく生成（データがない月は `kwh = None`）。`rolling_12m_kwh` は該当月を末尾とする連続 12 か月が**すべて完全月**の場合のみ合算、それ以外は `None`。UI チャート C は二軸併記とし、右軸はゼロ起点に固定せず**データ範囲へ自動フィット（100 kWh 固定丸めなし）**する。 | FR-7, CR-3 |
-| 日次集計・完全日判定 | 日付単位で `kwh` を合算。`実時間数 == 24` かつ NaN なしを完全日とし、不完全日・データなし日は日次配列上で `None` とする（期間内の `None` を欠損・不完全日として通知）。 | FR-4, FR-11, CR-4 |
+| 日次集計・完全日判定 | 日付単位で `kwh` を合算。`実時間数 == 24` かつ NaN なしを完全日とし、不完全日・データなし日は日次配列上で `None` とする。期間外（`start_date` 未満／`end_date` 超）の `None` と区別するため、**期間内の欠損・不完全日の日付番号一覧（`missing_days`）をバックエンドから明示返却**する。 | FR-4, FR-11, CR-4 |
 | 補助指標（CR-5） | 完全月のみ算出（途中月は `None`）。対象月の完全日（24 時間）の日別 `kwh` の上位 `N` 日（確定デフォルト `N = 5`、可変パラメータ）の算術平均（kWh/日）。有効日数が `N` 未満なら `None`。 | FR-12, CR-5 |
-| 年別数値 | 年間合計は 12 か月すべて完全月が揃う年のみ算出（それ以外は `None`）。前年比は対象年・前年の双方が完全な場合のみ `(当年 / 前年) - 1` を算出（月別前年比も両年とも完全月のみ）。 | FR-8, CR-9 |
+| 年別数値・前年比 | 年間合計は 12 か月すべて完全月が揃う年のみ算出（それ以外は `None`）。年間前年比・月別前年比はいずれも**行の前後ではなく明示的に `year - 1` を参照**し、対象年・前年の双方が完全かつ `前年 kWh > 0` の場合のみ `(当年 - 前年) / 前年` を算出する（中間年欠損時の誤算出を防止）。月別前年比もバックエンド責務として `MonthlyRecord.yoy_ratio` に含める。 | FR-8, CR-9 |
 
 ### 4.2 出力データ契約（バックエンド → フロントエンド）
 | 区分 | キー / 構造 | 主な項目と型 |
 |:---|:---|:---|
 | ファイル検証結果 | `files: list[FileValidationResult]` | `name: str`, `status: "ok" \| "excluded"`, `cause: str \| None`, `fix: str \| None` |
 | メタ情報 | `meta: PeriodMeta` | `period_label: str`, `start_date: tuple[int,int,int]`, `end_date: tuple[int,int,int]`, `file_count: int`, `valid_file_count: int`, `excluded_file_count: int`, `record_count: int` |
-| 月次集計＋差 | `monthly: list[MonthlyRecord]` | `year: int`, `month: int`, `kwh: float`, `complete: bool`, `diff_ratio: float \| None` |
+| 月次集計＋差・前年比 | `monthly: list[MonthlyRecord]` | `year: int`, `month: int`, `kwh: float`, `complete: bool`, `diff_ratio: float \| None`, `yoy_ratio: float \| None` |
 | 月別基準レンジ | `baseline: list[MonthlyBaseline]` | `month: int` (1〜12), `min: float \| None`, `med: float \| None`, `max: float \| None`, `n_years: int`, `has_baseline: bool` |
 | 除外月リスト | `excluded_months: list[ExcludedMonth]` | `year: int`, `month: int`, `kwh: float`, `exclude_reason: str` |
 | 連続時系列 | `continuous: list[ContinuousPoint]` | `ym: str` (`YYYY-MM`), `kwh: float \| None`, `complete: bool`, `rolling_12m_kwh: float \| None` |
-| 日次推移 | `daily: dict[str, list[float \| None]]` | キー `YYYY-MM`、値はその月の暦日数（28〜31）長の配列（完全日は `kwh`、欠損・不完全日は `None`） |
+| 日次推移 | `daily: dict[str, DailyMonthDetail]` | キー `YYYY-MM`、値は `values: list[float \| None]`（暦日数 28〜31 長、完全日は `kwh`・欠損/不完全/期間外は `None`）と `missing_days: list[int]`（期間内の欠損・不完全日の日付番号） |
 | 補助指標 | `aux_metric: list[AuxMetricPoint]` | `year: int`, `month: int`, `top_n_avg: float \| None`, `valid_days: int` |
 | 年別数値 | `annual: list[AnnualSummary]` | `year: int`, `complete_months: int`, `annual_kwh: float \| None`, `yoy_ratio: float \| None` |
 
@@ -96,6 +96,6 @@ Notebook では実データによる正常系・実在境界の確認に絞っ�
 | フォーマット異常 | 必須列（`データ日時` / `発電量(kwh)`）の不足、文字コード不正（Shift_JIS 等）、空ファイル（ヘッダのみ／0バイト） | ファイル単位で除外し、原因と対処を返す | FR-6, CR-11 |
 | 値・日時異常 | 日時フォーマット不正（`YYYY-MM-DD` 等）、数値変換不可文字列、負値・NaN の混入 | ファイル単位でエラー検知（または仕様に応じた行レベル検知） | FR-6, CR-11 |
 | 一部除外／全件失敗 | 複数ファイル中 1 ファイルのみ不正（一部除外）／全ファイル不正（全件失敗） | 一部除外は正常ファイルのみで集計継続＋警告フラグ／全件失敗は既存表示維持 | FR-6, CR-11 |
-| 結合・重複境界 | 複数ファイル間での同一日時重複、逆順投入、年またぎファイル、年単位の欠損（例：2022年丸ごと欠落） | 重複排除・昇順整列され、欠損年を挟む 12 か月合計が `None` になる | FR-3, FR-7 |
+| 結合・重複境界 | 複数ファイル間での同一日時重複（投入順を逆転しても結果同一）、逆順投入、年またぎファイル、中間年（例：2022年）丸ごと欠損 | ファイル名昇順結合＋後勝ちで決定論的に重複排除。欠損年を挟む 12 か月合計および翌年（2023年）の年間・月別 `yoy_ratio` が `None` になる | FR-3, FR-7, FR-8 |
 | 期間・件数境界 | 1年分のみ（同月完全月が 1 年以下）、12か月未満のデータ、うるう年 2/29 の判定 | 基準不成立（`has_baseline=False`）、12か月合計全件 `None`、うるう年 696 時間判定 | FR-5, FR-7, FR-9 |
-| 月内・日次欠損境界 | 月の途中で 1 時間だけ欠損した月、欠損日を含む月、完全日が `top_n` 日未満の月 | 不完全月として年比較から除外、日次配列で該当日に `None`、補助指標が `None` | FR-9, FR-11, FR-12 |
+| 月内・日次欠損境界 | 先頭月が 1 日 `00:00` 開始かつ月中で 1 時間欠損、月の途中で 1 時間欠損、欠損日を含む月、完全日が `top_n` 日未満の月 | 除外理由が「欠損時間があるため」となる。日次 `values` で該当日に `None` かつ `missing_days` に期間内欠損日のみ格納（期間外は含まない）。補助指標は `None` | FR-9, FR-11, FR-12 |
