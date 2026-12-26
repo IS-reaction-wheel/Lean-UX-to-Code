@@ -35,6 +35,7 @@ from nicegui import Client, events, run, ui
 # =============================================================================
 
 REQUIRED_COLUMNS: tuple[str, str] = ("データ日時", "発電量(kwh)")
+MAX_UPLOAD_FILE_SIZE_BYTES: int = 10 * 1024 * 1024  # 10 MB（実 CSV 約 300 KB に対し十分余裕）
 HEATMAP_SATURATION_RATIO: float = 0.20
 COLOR_ACCENT: str = "#1d4ed8"
 COLOR_INK: str = "#0f172a"
@@ -619,17 +620,23 @@ def build_chart_a_options(
 def build_chart_c_options(
     dataset: SpikeDataset,
     selected_ym: tuple[int, int] | None,
+    short_mode: bool = False,
 ) -> dict[str, Any]:
     """チャート C（全期間連続時系列・二軸＋右軸自動フィット）の ECharts オプションを構築する.
+
+    12 か月未満（直近 12 か月合計が全件 `None`）の境界ケースでは、右軸を
+    `show: False` として非表示にする（デザインモック準拠）。
 
     Args:
         dataset: 集計済みデータセット。
         selected_ym: 現在選択中の `(year, month)`。未選択時は `None`。
+        short_mode: `True` の場合、直近 8 か月分のみに切り出して境界ケースを再現する。
 
     Returns:
         `ui.echart` に渡す ECharts オプション辞書。
     """
-    axis = [pt.ym for pt in dataset.continuous]
+    points = dataset.continuous[-8:] if short_mode else dataset.continuous
+    axis = [pt.ym for pt in points]
     monthly_series = [
         {
             "value": pt.kwh,
@@ -643,9 +650,10 @@ def build_chart_c_options(
         }
         if pt.kwh is not None
         else None
-        for pt in dataset.continuous
+        for pt in points
     ]
-    rolling_series = [pt.rolling_12m_kwh for pt in dataset.continuous]
+    rolling_series = [None if short_mode else pt.rolling_12m_kwh for pt in points]
+    has_rolling = any(val is not None for val in rolling_series)
 
     monthly_series_def: dict[str, Any] = {
         "name": "月次発電量",
@@ -655,21 +663,22 @@ def build_chart_c_options(
     }
     if selected_ym is not None:
         sel_key = f"{selected_ym[0]}-{selected_ym[1]:02d}"
-        monthly_series_def["markLine"] = {
-            "silent": True,
-            "symbol": "none",
-            "label": {
-                "formatter": f"{selected_ym[0]}年{selected_ym[1]}月",
-                "fontSize": 11,
-                "color": COLOR_INK,
-            },
-            "lineStyle": {"color": COLOR_INK, "width": 1.5, "type": "solid"},
-            "data": [{"xAxis": sel_key}],
-        }
+        if sel_key in axis:
+            monthly_series_def["markLine"] = {
+                "silent": True,
+                "symbol": "none",
+                "label": {
+                    "formatter": f"{selected_ym[0]}年{selected_ym[1]}月",
+                    "fontSize": 11,
+                    "color": COLOR_INK,
+                },
+                "lineStyle": {"color": COLOR_INK, "width": 1.5, "type": "solid"},
+                "data": [{"xAxis": sel_key}],
+            }
 
     return {
         "animation": False,
-        "grid": {"left": 58, "right": 68, "top": 36, "bottom": 28},
+        "grid": {"left": 58, "right": 68 if has_rolling else 20, "top": 36, "bottom": 28},
         "legend": {"top": 0, "textStyle": {"fontSize": 11, "color": "#475569"}, "itemHeight": 8},
         "tooltip": {
             "trigger": "axis",
@@ -683,7 +692,11 @@ def build_chart_c_options(
             "axisLabel": {
                 "interval": 0,
                 "fontSize": 11,
-                ":formatter": "(v) => v.endsWith('-01') ? v.slice(0, 4) + '年' : ''",
+                ":formatter": (
+                    "(v) => v.slice(0, 4) + '/' + v.slice(5)"
+                    if len(axis) <= 12
+                    else "(v) => v.endsWith('-01') ? v.slice(0, 4) + '年' : ''"
+                ),
             },
         },
         "yAxis": [
@@ -697,6 +710,7 @@ def build_chart_c_options(
             },
             {
                 "type": "value",
+                "show": has_rolling,
                 "name": "直近12か月合計（kWh/年）",
                 "scale": True,
                 "nameTextStyle": {"fontSize": 11, "color": COLOR_ACCENT},
@@ -800,6 +814,8 @@ class SpikePageState:
     focus_year: int = 2025
     selected_ym: tuple[int, int] | None = None
     active_tab: str = "C"
+    compact_upload_bar: bool = False
+    short_series_mode: bool = False
     is_loading: bool = False
     ping_count: int = 0
     last_async_summary: str = "未実行"
@@ -857,20 +873,6 @@ def index_page(client: Client) -> None:
     inject_spike_styles()
     state = SpikePageState()
 
-    def safe_notify(message: str, notify_type: str = "positive") -> None:
-        """スロット削除やタブ閉鎖後も安全にトースト通知を表示する.
-
-        `@ui.refreshable` 内のボタンから起動した非同期処理では、`await` 前の
-        `.refresh()` により元スロットが削除されるため、`client` コンテキストを明示する。
-
-        Args:
-            message: 通知メッセージ。
-            notify_type: Quasar 通知種別（`"positive"` 等）。
-        """
-        if not client.is_deleted:
-            with client:
-                ui.notify(message, type=notify_type)
-
     # -------------------------------------------------------------------------
     # ヘッダー（観点 5：セッション ID でタブ独立・リロード初期化を可視化）
     # -------------------------------------------------------------------------
@@ -888,27 +890,38 @@ def index_page(client: Client) -> None:
     # -------------------------------------------------------------------------
     with ui.column().classes("w-full max-w-[1280px] mx-auto px-6 py-4 gap-4"):
         # =====================================================================
-        # 観点 1：ファイル I/O とブラウザ制約（D&D・フォルダ選択・UTF-8 BOM）
+        # 観点 1：ファイル I/O とブラウザ制約（非表示 ui.upload + 軽量 D&D 枠 + フォルダ選択）
         # =====================================================================
         with ui.card().classes("w-full bg-white border border-slate-200 shadow-none rounded-lg p-4"):
             with ui.row().classes("w-full items-center justify-between"):
-                ui.label("観点 1：ファイル I/O とブラウザ制約（複数 D&D・フォルダ選択・utf-8-sig）").classes(
-                    "text-sm font-semibold text-slate-800"
-                )
-                ui.label("data/dataOutput_YYYY.csv を複数 D&D またはフォルダ選択して確認").classes(
-                    "text-xs text-slate-500"
-                )
+                ui.label(
+                    "観点 1：ファイル I/O（非表示 ui.upload ＋ Tailwind D&D 枠／1 行バー切替・フォルダ選択・サイズ上限 10MB）"
+                ).classes("text-sm font-semibold text-slate-800")
+
+                def toggle_compact_bar() -> None:
+                    """Empty 用の大型 D&D 枠と Ready 用の 1 行コンパクトバーを切り替える."""
+                    state.compact_upload_bar = not state.compact_upload_bar
+                    render_upload_zone.refresh()
+
+                ui.button(
+                    "Empty 枠 ⇔ Ready 1行バー切替",
+                    icon="swap_vert",
+                    on_click=toggle_compact_bar,
+                ).props("outline dense size=sm color=blue-8 no-caps")
 
             upload_widget: ui.upload
 
             async def handle_multi_upload(e: events.MultiUploadEventArguments) -> None:
                 """複数ファイルの一括アップロードを受信し、非同期で簡易検証する.
 
+                Note:
+                    `on_begin_upload` が先に発火して `state.is_loading = True` にするため、
+                    ここでは `is_loading` による早期 return を行わない。
+
                 Args:
                     e: NiceGUI 4.2 の複数ファイルアップロードイベント引数。
                 """
                 state.is_loading = True
-                render_async_panel.refresh()
                 try:
                     payloads: list[tuple[str, bytes]] = []
                     for uploaded in e.files:
@@ -921,13 +934,17 @@ def index_page(client: Client) -> None:
                         f"CSV 検証完了: {len(payloads)} 件 / {outcome['elapsed_ms']} ms"
                         f"（完了 {outcome['finished_at']}）"
                     )
-                    safe_notify(f"{len(payloads)} ファイルを受信・検証しました", "positive")
+                    if not client.is_deleted:
+                        with client:
+                            ui.notify(f"{len(payloads)} ファイルを受信・検証しました", type="positive")
                 finally:
                     state.is_loading = False
                     if not client.is_deleted:
-                        upload_widget.reset()
-                        render_upload_results.refresh()
-                        render_async_panel.refresh()
+                        with client:
+                            upload_widget.reset()
+                            render_upload_zone.refresh()
+                            render_upload_results.refresh()
+                            render_async_panel.refresh()
 
             def handle_begin_upload(_: events.UiEventArguments) -> None:
                 """アップロード開始時に Loading 表示を有効化する.
@@ -936,57 +953,163 @@ def index_page(client: Client) -> None:
                     _: アップロード開始イベント引数。
                 """
                 state.is_loading = True
+                render_upload_zone.refresh()
                 render_async_panel.refresh()
 
-            with ui.row().classes("w-full items-start gap-4 mt-2"):
-                upload_widget = (
-                    ui.upload(
-                        label="複数 CSV をここに D&D（または＋ボタンで複数選択）",
-                        multiple=True,
-                        auto_upload=True,
-                        on_begin_upload=handle_begin_upload,
-                        on_multi_upload=handle_multi_upload,
-                    )
-                    .props("flat bordered color=blue-8")
-                    .classes("flex-1")
+            def handle_rejected(_: events.UiEventArguments) -> None:
+                """サイズ超過等でファイルが拒否された際に Loading を解除して警告通知する.
+
+                Args:
+                    _: アップロード拒否イベント引数。
+                """
+                state.is_loading = False
+                if not client.is_deleted:
+                    with client:
+                        upload_widget.reset()
+                        render_upload_zone.refresh()
+                        render_async_panel.refresh()
+                        ui.notify(
+                            "ファイルサイズ上限（10 MB）超過等のため一部ファイルが拒否されました",
+                            type="warning",
+                        )
+
+            # 本体の ui.upload は非表示にし、D&D 枠・ファイル選択・フォルダ選択のすべてを
+            # qRef.addFiles(files) 経由で単一の HTTP multipart 経路へ合流させる
+            upload_widget = (
+                ui.upload(
+                    multiple=True,
+                    auto_upload=True,
+                    max_file_size=MAX_UPLOAD_FILE_SIZE_BYTES,
+                    on_begin_upload=handle_begin_upload,
+                    on_multi_upload=handle_multi_upload,
+                    on_rejected=handle_rejected,
+                )
+                .classes("hidden")
+            )
+
+            file_input_id = f"file-picker-{state.session_id}"
+            folder_input_id = f"folder-picker-{state.session_id}"
+            ui.html(
+                f'<input id="{file_input_id}" type="file" multiple accept=".csv" style="display:none" />'
+                f'<input id="{folder_input_id}" type="file" webkitdirectory directory multiple style="display:none" />',
+                sanitize=False,
+            )
+
+            def open_hidden_picker(input_id: str) -> None:
+                """非表示の `<input type="file">` を開き、選択結果を非表示 `ui.upload` へ投入する.
+
+                Args:
+                    input_id: 対象 `<input>` 要素の DOM ID。
+                """
+                if state.is_loading:
+                    return
+                ui.run_javascript(
+                    f"""
+                    const input = document.getElementById('{input_id}');
+                    if (!input) return;
+                    input.value = '';
+                    input.onchange = (ev) => {{
+                        const files = Array.from(ev.target.files || []);
+                        if (!files.length) return;
+                        const uploader = getElement({upload_widget.id});
+                        if (uploader && uploader.$refs && uploader.$refs.qRef) {{
+                            uploader.$refs.qRef.addFiles(files);
+                        }}
+                    }};
+                    input.click();
+                    """
                 )
 
-                # フォルダ選択（webkitdirectory）→ 同じ ui.upload の qRef.addFiles() へ合流させる方式
-                folder_input_id = f"folder-picker-{state.session_id}"
-                ui.html(
-                    f'<input id="{folder_input_id}" type="file" webkitdirectory directory multiple style="display:none" />',
-                    sanitize=False,
+            def bind_drop_zone_js(drop_zone_id: str) -> None:
+                """Tailwind 製 D&D 枠へネイティブ `dragover`/`dragleave`/`drop` ハンドラを紐付ける.
+
+                Args:
+                    drop_zone_id: D&D 枠の DOM ID。
+                """
+                ui.run_javascript(
+                    f"""
+                    const dz = document.getElementById('{drop_zone_id}');
+                    if (!dz || dz.dataset.bound === '1') return;
+                    dz.dataset.bound = '1';
+                    dz.addEventListener('dragover', (ev) => {{
+                        ev.preventDefault();
+                        dz.classList.add('bg-blue-50', 'border-blue-400');
+                    }});
+                    dz.addEventListener('dragleave', () => {{
+                        dz.classList.remove('bg-blue-50', 'border-blue-400');
+                    }});
+                    dz.addEventListener('drop', (ev) => {{
+                        ev.preventDefault();
+                        dz.classList.remove('bg-blue-50', 'border-blue-400');
+                        const files = Array.from((ev.dataTransfer && ev.dataTransfer.files) || []);
+                        if (!files.length) return;
+                        const uploader = getElement({upload_widget.id});
+                        if (uploader && uploader.$refs && uploader.$refs.qRef) {{
+                            uploader.$refs.qRef.addFiles(files);
+                        }}
+                    }});
+                    """
                 )
 
-                def trigger_folder_picker() -> None:
-                    """非表示の webkitdirectory input を開き、選択フォルダ内のファイルを ui.upload へ投入する."""
-                    ui.run_javascript(
-                        f"""
-                        const input = document.getElementById('{folder_input_id}');
-                        if (!input) return;
-                        input.value = '';
-                        input.onchange = (ev) => {{
-                            const files = Array.from(ev.target.files || []);
-                            if (!files.length) return;
-                            const uploader = getElement({upload_widget.id});
-                            if (uploader && uploader.$refs && uploader.$refs.qRef) {{
-                                uploader.$refs.qRef.addFiles(files);
-                            }}
-                        }};
-                        input.click();
-                        """
-                    )
+            @ui.refreshable
+            def render_upload_zone() -> None:
+                """Empty 用の大型 D&D 枠と Ready 用の 1 行コンパクトバーを切り替えて描画する."""
+                dz_id = f"drop-zone-{state.session_id}-{'compact' if state.compact_upload_bar else 'full'}"
+                disabled_cls = " opacity-50 pointer-events-none" if state.is_loading else ""
 
-                with ui.column().classes("w-72 gap-2"):
-                    ui.button(
-                        "フォルダを選択（webkitdirectory）",
-                        icon="folder_open",
-                        on_click=trigger_folder_picker,
-                    ).props("unelevated color=blue-8 no-caps").classes("w-full")
-                    ui.label(
-                        "※ Edge の仕様上、フォルダ選択時にブラウザの確認ダイアログ"
-                        "（「このサイトにファイルをアップロードしますか？」）が表示されます。"
-                    ).classes("text-[11px] text-slate-500 leading-snug")
+                if state.compact_upload_bar:
+                    # Ready 時の 1 行コンパクトバー（高さ約 46px：デザインモック準拠）
+                    with ui.row().classes(
+                        "w-full items-center gap-4 mt-2 py-1.5 px-3 bg-slate-50 border border-slate-200 rounded-lg"
+                        + disabled_cls
+                    ):
+                        ui.label(f"対象期間: {state.dataset.period_label}").classes("text-xs text-slate-700 num")
+                        dz = ui.element("div").props(f'id="{dz_id}"').classes(
+                            "flex-1 border-2 border-dashed border-slate-300 rounded bg-white "
+                            "hover:bg-blue-50 hover:border-blue-400 transition cursor-pointer "
+                            "py-1.5 px-3 flex items-center justify-center gap-3 text-xs"
+                        )
+                        with dz:
+                            ui.label("ここに CSV を D&D").classes("font-medium text-slate-700")
+                            ui.button(
+                                "ファイル選択",
+                                on_click=lambda: open_hidden_picker(file_input_id),
+                            ).props("flat dense size=xs color=blue-8 no-caps")
+                            ui.button(
+                                "フォルダを選択",
+                                on_click=lambda: open_hidden_picker(folder_input_id),
+                            ).props("flat dense size=xs color=blue-8 no-caps")
+                        if state.is_loading:
+                            ui.spinner(size="xs", color="blue-8")
+                else:
+                    # Empty 時の大型 D&D 枠
+                    dz = ui.element("div").props(f'id="{dz_id}"').classes(
+                        "w-full mt-2 border-2 border-dashed border-slate-300 rounded-lg bg-slate-50 "
+                        "hover:bg-blue-50 hover:border-blue-400 transition cursor-pointer py-6 px-4 text-center"
+                        + disabled_cls
+                    )
+                    with dz:
+                        ui.label("dataOutput_YYYY.csv を、全年分まとめてここにドラッグ＆ドロップ").classes(
+                            "text-sm font-medium text-slate-700"
+                        )
+                        with ui.row().classes("justify-center items-center gap-3 mt-2"):
+                            ui.button(
+                                "ファイルを選択（複数可）",
+                                icon="upload_file",
+                                on_click=lambda: open_hidden_picker(file_input_id),
+                            ).props("outline dense color=blue-8 no-caps")
+                            ui.button(
+                                "フォルダを選択（webkitdirectory）",
+                                icon="folder_open",
+                                on_click=lambda: open_hidden_picker(folder_input_id),
+                            ).props("unelevated dense color=blue-8 no-caps")
+                        ui.label(
+                            "※ 1 ファイル上限 10 MB。Edge の仕様上、フォルダ選択時は確認ダイアログが表示されます。"
+                        ).classes("text-[11px] text-slate-500 mt-1.5")
+
+                ui.timer(0.1, lambda: bind_drop_zone_js(dz_id), once=True)
+
+            render_upload_zone()
 
             @ui.refreshable
             def render_upload_results() -> None:
@@ -1277,6 +1400,22 @@ def index_page(client: Client) -> None:
                     )
 
                 if state.active_tab == "C":
+                    def toggle_short_series() -> None:
+                        """12 か月未満（右軸非表示）の境界ケース表示を切り替える."""
+                        state.short_series_mode = not state.short_series_mode
+                        render_detail_panel.refresh()
+
+                    with ui.row().classes("w-full items-center justify-between mt-2"):
+                        ui.label(
+                            "境界モード: 8 か月のみ（右軸 show: False）"
+                            if state.short_series_mode
+                            else "通常モード: 全期間（二軸＋右軸 scale: True）"
+                        ).classes("text-xs text-slate-600")
+                        ui.button(
+                            "全期間に戻す" if state.short_series_mode else "境界確認：12か月未満（右軸非表示）",
+                            on_click=toggle_short_series,
+                        ).props("outline dense size=xs color=slate-7 no-caps")
+
                     def handle_chart_c_click(e: events.EChartPointClickEventArguments) -> None:
                         """チャート C の月次ポイントクリックで該当月を選択する.
 
@@ -1288,9 +1427,11 @@ def index_page(client: Client) -> None:
                             select_year_month(int(y_str), int(m_str), jump_to_daily=False)
 
                     ui.echart(
-                        build_chart_c_options(state.dataset, state.selected_ym),
+                        build_chart_c_options(
+                            state.dataset, state.selected_ym, short_mode=state.short_series_mode
+                        ),
                         on_point_click=handle_chart_c_click,
-                    ).classes("w-full h-[280px] mt-2")
+                    ).classes("w-full h-[280px] mt-1")
                 else:
                     if state.selected_ym is None:
                         ui.label(
@@ -1341,11 +1482,14 @@ def index_page(client: Client) -> None:
                     state.last_async_summary = (
                         f"疑似集計完了: {outcome['elapsed_ms']} ms（完了 {outcome['finished_at']}）"
                     )
-                    safe_notify("非同期集計が完了しました", "positive")
+                    if not client.is_deleted:
+                        with client:
+                            ui.notify("非同期集計が完了しました", type="positive")
                 finally:
                     state.is_loading = False
                     if not client.is_deleted:
-                        render_async_panel.refresh()
+                        with client:
+                            render_async_panel.refresh()
 
             def increment_ping() -> None:
                 """Loading 中でもイベントループが止まっていないことを確認するカウンタを増やす."""
