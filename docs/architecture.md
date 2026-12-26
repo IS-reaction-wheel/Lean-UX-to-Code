@@ -80,6 +80,7 @@ flowchart TB
 | テスト | `pytest>=9.2.0` / `pytest-cov>=7.1.0`（`dev` 依存） | Domain / Application / Infrastructure / Presentation 純粋関数の自動単体・統合テストおよびカバレッジ計測 |
 | リント・フォーマット | `ruff>=0.17.8`（`dev` 依存） | コーディング規約チェック・import 整列・コードフォーマット |
 | 静的型チェック | `mypy>=2.5.0` / `pandas-stubs`（`dev` 依存） | 型ヒント・`Protocol` 適合性・`None` 安全性および `pandas` 利用箇所の静的検証 |
+| パッケージング（配布） | `PyInstaller`（`uv run --isolated --no-dev --with pyinstaller` で一時導入） | Windows 向け `.exe`（`--onedir`・コンソールあり）の最小依存ビルド（`pyproject.toml` へ追加せず `.venv` 内の `dev` 依存も隔離・除外） |
 
 ### 3.2 開発ツールと手法
 - **開発手法**：仕様駆動開発（SDD）。`docs/`（永続的ドキュメント）を正本とし、実装単位ごとに `.steering/[YYYYMMDD]-[タイトル]/` で要件・設計・タスクを管理する。
@@ -88,6 +89,9 @@ flowchart TB
   - フォーマット確認：`uv run ruff format --check src tests app`
   - 型チェック：`uv run mypy src tests app`
   - テスト：`uv run pytest`（カバレッジ計測時は `--cov=src` を付与）
+- **Windows 実行ファイル（`.exe`）ビルドコマンド**：
+  - `uv run --isolated --no-dev --with pyinstaller pyinstaller --noconfirm --clean --onedir --console --name SolarPowerChecker --paths . --collect-all nicegui app/main.py`
+  - `--isolated --no-dev` により `.venv` 内の `dev` 依存を隔離・除外し、`dist/SolarPowerChecker/SolarPowerChecker.exe`（`--onedir` 形式）を生成する。
 - **その他 `dev` 依存**：事前検証用（`jupyter` / `matplotlib` / `matplotlib-fontja` / `plotly` / `seaborn`）は `notebook/` 検証用途として保持する。
 
 ---
@@ -103,7 +107,7 @@ flowchart TB
 | **非同期スロット削除例外** | `@ui.refreshable` 内から起動した `async` ハンドラが `await` 前に自身を `.refresh()` すると、元スロットが破棄され `await` 後の `ui.notify()` 等で `RuntimeError` が発生する。 | `@ui.page` で受け取った `client: Client` を保持し、`await` 後の全 UI 操作を `if not client.is_deleted: with client:` で囲む。 |
 | **フォルダ選択（Edge 仕様）** | `<input type="file" webkitdirectory>` 実行時、Edge 標準のアップロード確認ダイアログが表示される（ローカルでも回避不可）。 | UI の使い方案内（CR-10）に「確認ダイアログで『アップロード』を押下しても外部送信されない」旨を明記する。 |
 | **ECharts 動的プロパティ** | `tooltip.formatter` や `yAxis.min` などの JS コールバックは Python 辞書にそのまま書けない。 | NiceGUI の `:` プレフィックス記法（`:formatter`, `:min`）で JS 関数文字列を渡す。タブ切替による幅 0px 崩れ防止のため、`@ui.refreshable` 内でチャートを生成する。 |
-| **Windows 終了待機** | ブラウザタブを開いたまま `Ctrl+C` で停止すると、uvicorn が WebSocket 切断を無期限待機することがある。 | 起動時に `ui.run(..., reload=False, timeout_graceful_shutdown=1)` を標準指定する。 |
+| **Windows 起動・終了制御** | ポート競合や、ブラウザタブを開いたまま `Ctrl+C` で停止した際の uvicorn WebSocket 切断無期限待機を防ぐ必要がある。 | `app/main.py` にて `native.find_open_port(start_port=8080, host="127.0.0.1")` で空きポートを自動取得し、URL と終了方法を標準出力へ案内したうえで `ui.run(..., show=True, reload=False, timeout_graceful_shutdown=1)` で起動する。 |
 | **セキュリティ・XSS** | `ui.html()` の生 HTML 組み立ては XSS リスクやイベント属性削除（`sanitize=True`）を招く。 | ヒートマップ等は `ui.element('table')` + Tailwind + `.on('click')` で構築し、生 HTML 組み立てを原則禁止する。1 ファイル上限 10 MB を `ui.upload` で防御する。 |
 
 ---

@@ -42,6 +42,8 @@ Lean UX キャンバスから、デザインモック作成、フロントエン
      - フロントエンドとバックエンドの疎結合化、およびドメイン層（コアロジック）の UI フレームワーク・外部 I/O からの独立性を確保。
      - 最内層のドメイン層から「実装＋単体テスト確認」を進め、完了後に外側の層へ段階的に広げることで実装の手戻りを最小化。
    - **結果:** 事前のバックエンド／フロントエンド技術検証で境界条件と技術制約を仕様へ織り込んだことで、初回実装で一発かつ正常に動作することを確認。
+7. `PyInstaller` によるパッケージ化。
+   - 完成済みの太陽光発電分析アプリケーションを、Python 環境の操作なしにダブルクリックで起動できる Windows 向け実行ファイル（`.exe`）としてパッケージング。（[指示プロンプト](prompts_SDD/create_package_exe.md)）
 
 ## フォルダ・ファイル構成
 |フォルダ・ファイル|説明|備考|
@@ -58,6 +60,33 @@ Lean UX キャンバスから、デザインモック作成、フロントエン
 
 ## 環境
 - 開発環境：Windows / Python / VS Code / Antigravity
+
+## アプリの起動・Windows 実行ファイル（`.exe`）ビルド手順
+
+### 開発環境での起動
+```powershell
+uv run python app/main.py
+```
+空きポート（既定開始ポート `8080`）を自動取得し、ローカル URL と終了方法をコンソールへ表示したうえで既定ブラウザ（Microsoft Edge）を自動起動します。
+
+### Windows 実行ファイル（`.exe`）のビルド
+`.venv` 内の `dev` 依存（`jupyter`, `matplotlib`, `plotly`, `seaborn`, `pytest`, `mypy` 等）を巻き込まないよう、`uv run --isolated --no-dev --with pyinstaller` を使用して `--onedir` 形式でビルドします。
+
+```powershell
+uv run --isolated --no-dev --with pyinstaller pyinstaller `
+  --noconfirm `
+  --clean `
+  --onedir `
+  --console `
+  --name SolarPowerChecker `
+  --paths . `
+  --collect-all nicegui `
+  app/main.py
+```
+
+- **出力先**：`dist/SolarPowerChecker/SolarPowerChecker.exe`（フォルダ一式）
+- **起動方法**：`SolarPowerChecker.exe` をダブルクリックするとコンソールウィンドウが開き、既定ブラウザが自動起動します。
+- **終了方法**：開いたコンソールウィンドウを閉じるか、コンソール上で `Ctrl+C` を押してください。
 
 ## 参考文献
 1. [Jeff Gothelf, Josh Seiden 著, 坂田一倫 監訳, 児島修 訳, Lean UX 第3版 ―アジャイルなチームによるプロダクト開発, オライリー・ジャパン, 2022](https://www.oreilly.co.jp/books/9784873119984/)
