@@ -14,7 +14,11 @@ dev = [
     "jupyter>=1.1.1",
     "matplotlib>=3.11.2",
     "matplotlib-fontja>=1.1.0",
+    "mypy>=2.5.0",
+    "pandas-stubs>=3.1.2.261202",
     "plotly>=7.3.0",
     "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.17.8",
     "seaborn>=0.13.2",
 ]
