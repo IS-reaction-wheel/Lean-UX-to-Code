@@ -25,7 +25,7 @@ Lean UX キャンバスから、デザインモック作成、フロントエン
     - 生成 AI に、コアロジック確認にフォーカスした [`notebook`](notebook/backend_validation.ipynb) を実装させる。（[プロンプト](prompts_SDD/create_backend_notebook.md)）
         > `notebook` は、`markdown` による説明とコードの動作結果が一体になった、仕様駆動開発における、コアロジックの仕様書を兼ねる。スクリプト向けのソフトウェアアーキテクチャ実装は適さないので、責務をコアロジック確認にフォーカスさせる。
 
-        > `notebook` 実装とあわせ、デザインモックとのデータの整合性（データ品質, 可視化など）を確認し、[レポート](notebook/backend-validation-report.md)として出力させる。
+    - `notebook` 実装とあわせ、デザインモックとのデータの整合性（データ品質, 可視化など）を確認し、[レポート](notebook/backend-validation-report.md)として出力させる。
 5. 仕様駆動開発によるフロントエンド + バックエンドの実装。
 
 > 太陽光発電データ（1時間間隔）を題材に利用する。
