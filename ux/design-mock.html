@@ -155,7 +155,7 @@
               <span>基準より低い</span>
               <span class="inline-block w-40 h-2.5 rounded" style="background:linear-gradient(90deg,rgb(213,94,0),#fff,rgb(0,114,178))"></span>
               <span>高い</span>
-              <span class="ml-1">（−25%以下 ⇔ +25%以上で飽和）</span>
+              <span class="ml-1">（−20%以下 ⇔ +20%以上で飽和）</span>
               <span class="ml-auto flex items-center gap-1"><span class="inline-block w-4 h-3 hatch border border-slate-300"></span>年比較から除外</span>
             </div>
           </div>
@@ -344,7 +344,7 @@ function hadResult() { return everReady; }
 let chartA, chartC, chartD1, chartD2;
 function colorFor(d) {
   if (d===null) return '#fff';
-  const t = Math.min(Math.abs(d)/0.25,1)*0.5, c = d<0 ? COLOR.low : COLOR.high;
+  const t = Math.min(Math.abs(d)/0.20,1)*0.5, c = d<0 ? COLOR.low : COLOR.high;
   return `rgba(${c[0]},${c[1]},${c[2]},${t.toFixed(2)})`;
 }
 function drawB() {
@@ -432,7 +432,7 @@ function drawC() {
     xAxis:{ type:'category', data:axis, axisTick:{show:false}, axisLabel:{ interval:0, fontSize:11, formatter:v => axis.length<=12 ? v.slice(0,4)+'/'+v.slice(5) : (v.endsWith('-01') ? v.slice(0,4)+'年' : '') } },
     yAxis:[
       { type:'value', name:'月次（kWh/月）', min:0, nameTextStyle:{fontSize:11,color:'#64748b'}, axisLabel:{fontSize:11}, splitLine:{lineStyle:{color:'#eef2f6'}} },
-      { type:'value', show:rv.length>0, name:'直近12か月合計（kWh/年）', min:rv.length ? Math.floor(Math.min(...rv)*0.97/100)*100 : 0, max:rv.length ? Math.ceil(Math.max(...rv)*1.02/100)*100 : 1, nameTextStyle:{fontSize:11,color:COLOR.accent}, axisLabel:{fontSize:11,color:COLOR.accent}, splitLine:{show:false} }
+      { type:'value', show:rv.length>0, name:'直近12か月合計（kWh/年）', scale:true, nameTextStyle:{fontSize:11,color:COLOR.accent}, axisLabel:{fontSize:11,color:COLOR.accent}, splitLine:{show:false} }
     ],
     series:[
       { name:'月次発電量', type:'line', data:bars, lineStyle:{color:'#94a3b8',width:1.2},
