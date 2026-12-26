@@ -19,12 +19,11 @@ Lean UX キャンバスから、デザインモック作成、フロントエン
     - 生成 AI の支援の上、[要件定義](ux/scope-requirements.md) を実施する。（[プロンプト](prompts_SDD/draft_scope_requirements.md)）
     - 生成 AI の支援の上、[情報設計＋ワイヤーフレーム設計](ux/information-architecture.md) を実施する。（[プロンプト](prompts_SDD/create_information_architecture.md)）
         > 情報設計書のみだとイメージしにくいので、ワイヤーフレームとセットで検討する。ワイヤーフレーム作成後、`.drawio.svg` に変換し、情報設計書のリンク先も整合させておく。
-3. VS Code 内でのデザインモックの作成。
+3. VS Code 内での[デザインモック](https://is-reaction-wheel.github.io/Lean-UX-to-Code/ux/design-mock.html)の作成。
     - 生成 AI に、単一 HTML で動作するデザインモックを実装させる。（[プロンプト](prompts_SDD/create_design_mock.md)）
     -  `CDN` を利用する。
         > `CDN（Content Delivery Network）`：インターネット上の配信サーバーに置かれたライブラリ（JavaScript や CSS など）を、URL 指定だけで直接ブラウザに読み込ませる仕組み。
     - **表層デザイン（ビジュアル）の方針** については、指示[プロンプト](prompts_SDD/create_design_mock.md)内で要求を記述する必要がある。
-    > [作成されたデザインモックへのリンク](https://is-reaction-wheel.github.io/Lean-UX-to-Code/ux/design-mock.html)
 4. バックエンド部分の notebook 構築。（notebook が仕様を兼ねる。）
     - 生成 AI に、コアロジック確認にフォーカスした [`notebook`](notebook/backend_validation.ipynb) を実装させる。（[プロンプト](prompts_SDD/create_backend_notebook.md)）
         > `notebook` は、`markdown` による説明とコードの動作結果が一体になった、仕様駆動開発における、コアロジックの仕様書を兼ねる。スクリプト向けのソフトウェアアーキテクチャ実装は適さないので、責務をコアロジック確認にフォーカスさせる。
