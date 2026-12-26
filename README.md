@@ -21,7 +21,11 @@ Lean UX キャンバスから、デザインモック作成、フロントエン
         > `CDN（Content Delivery Network）`：インターネット上の配信サーバーに置かれたライブラリ（JavaScript や CSS など）を、URL 指定だけで直接ブラウザに読み込ませる仕組み。
     - **表層デザイン（ビジュアル）の方針** については、指示[プロンプト](prompts_SDD/create_design_mock.md)内で要求を記述する必要がある。
     <!-- > [作成されたデザインモックへのリンク](https://ユーザー名.github.io/Lean-UX-to-Code/ux/design-mock.html) -->
-4. バックエンド部分の notebook 構築。（notebook が仕様を兼ねる）
+4. バックエンド部分の notebook 構築。（notebook が仕様を兼ねる。）
+    - 生成 AI に、コアロジック確認にフォーカスした [`notebook`](notebook/backend_validation.ipynb) を実装させる。（[プロンプト](prompts_SDD/create_backend_notebook.md)）
+        > `notebook` は、`markdown` による説明とコードの動作結果が一体になった、仕様駆動開発における、コアロジックの仕様書を兼ねる。スクリプト向けのソフトウェアアーキテクチャ実装は適さないので、責務をコアロジック確認にフォーカスさせる。
+
+        > `notebook` 実装とあわせ、デザインモックとのデータの整合性（データ品質, 可視化など）を確認し、[レポート](notebook/backend-validation-report.md)として出力させる。
 5. 仕様駆動開発によるフロントエンド + バックエンドの実装。
 
 > 太陽光発電データ（1時間間隔）を題材に利用する。
