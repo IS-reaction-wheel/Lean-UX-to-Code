@@ -91,6 +91,9 @@ uv run --isolated --no-dev --with pyinstaller pyinstaller `
 - **起動方法**：`SolarPowerChecker.exe` をダブルクリックするとコンソールウィンドウが開き、既定ブラウザが自動起動します。
 - **終了方法**：開いたコンソールウィンドウを閉じるか、コンソール上で `Ctrl+C` を押してください。
 
+## 技術ブログ（Zenn）
+1. [Lean UX to Code：UX と仕様駆動開発（SDD）で UI をロジカルに素早く構築する](https://zenn.dev/is_rw/articles/3c25181082e029)
+
 ## 参考文献
 1. [Jeff Gothelf, Josh Seiden 著, 坂田一倫 監訳, 児島修 訳, Lean UX 第3版 ―アジャイルなチームによるプロダクト開発, オライリー・ジャパン, 2022](https://www.oreilly.co.jp/books/9784873119984/)
 2. [西見公宏，吉田真吾，大嶋勇樹, 実践Claude Code入門 ―現場で活用するためのAIコーディングの思考法, 技術評論社, 2025](https://gihyo.jp/book/2026/978-4-297-15354-0)
